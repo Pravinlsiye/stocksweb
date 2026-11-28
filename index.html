@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stocks Analysis</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Stocks Analysis</h1>
+    <span id="conn">not connected</span>
+  </header>
+
+  <main>
+    <section class="card">
+      <details class="settings" id="settings">
+        <summary>Connection</summary>
+        <p class="hint">Some networks block port 8000. If so, open a tunnel first and use <code>http://127.0.0.1:8000</code>: <code>ssh -i %USERPROFILE%\.ssh\oci_micro -N -L 8000:127.0.0.1:8000 ubuntu@129.225.79.63</code></p>
+        <div class="row spaced">
+          <div class="field">
+            <label for="apiUrl">API URL</label>
+            <input id="apiUrl" placeholder="http://129.225.79.63:8000">
+          </div>
+          <div class="field">
+            <label for="apiKey">API key</label>
+            <input id="apiKey" type="password" autocomplete="off">
+          </div>
+          <button id="connect" class="secondary" type="button">Connect</button>
+        </div>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>Run analysis</h2>
+      <div class="row">
+        <div class="field">
+          <label for="symbol">Stock (type to search)</label>
+          <input id="symbol" list="symbolList" placeholder="e.g. ADANIGREEN" autocomplete="off">
+          <datalist id="symbolList"></datalist>
+        </div>
+        <div class="field narrow">
+          <label for="type">Analysis</label>
+          <select id="type">
+            <option value="intraday">Intraday call</option>
+            <option value="predict">Predict next trading day</option>
+          </select>
+        </div>
+        <button id="run" type="button" disabled>Run analysis</button>
+      </div>
+      <div class="hint" id="runHint"></div>
+      <div id="runStatus"></div>
+      <div id="results"></div>
+    </section>
+
+    <section class="card">
+      <h2>Add a new stock</h2>
+      <p class="hint intro">Downloads the last 60 days of 5-minute data from Yahoo Finance (NSE, symbol.NS) and saves it on the server. Use the NSE symbol, e.g. NYKAA.</p>
+      <div class="row">
+        <div class="field">
+          <label for="newSymbol">NSE symbol</label>
+          <input id="newSymbol" placeholder="e.g. NYKAA" autocomplete="off">
+        </div>
+        <button id="add" type="button" class="secondary" disabled>Fetch 60 days</button>
+      </div>
+      <div class="hint" id="addHint"></div>
+    </section>
+  </main>
+</body>
+</html>
