@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#17372b">
   <title>Stocks Analysis</title>
-  <link rel="stylesheet" href="styles.css">
-  <script type="module" src="js/main.js?v=20261128b"></script>
+  <link rel="stylesheet" href="styles.css?v=20261128c">
+  <script type="module" src="js/main.js?v=20261128c"></script>
 </head>
 <body>
   <header class="app-header">
@@ -89,6 +89,21 @@
         <div class="hint" id="addHint" aria-live="polite"></div>
       </aside>
     </div>
+
+    <section class="jobs-section" aria-labelledby="jobsTitle">
+      <div class="section-heading">
+        <div>
+          <p class="section-kicker">Activity</p>
+          <h2 id="jobsTitle">Recent jobs & queue</h2>
+        </div>
+        <button class="button secondary-button jobs-refresh" id="refreshJobs" type="button" disabled>
+          Refresh
+        </button>
+      </div>
+      <div id="jobsList" class="jobs-list">
+        <div class="jobs-empty">Connect to view recent jobs.</div>
+      </div>
+    </section>
 
     <section class="results-section" aria-labelledby="resultsTitle">
       <div class="section-heading">

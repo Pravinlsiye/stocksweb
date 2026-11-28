@@ -1,5 +1,5 @@
 import { createApi } from "./api.js";
-import { badge } from "./dom.js";
+import { badge, el } from "./dom.js";
 import { renderJob } from "./components/report.js";
 
 const $ = (id) => document.getElementById(id);
@@ -9,6 +9,7 @@ const API_URL = "https://api.y2ksaas.com";
 const api = createApi(() => ({ url: API_URL, key: $("apiKey").value }));
 let symbols = new Set();
 let connected = false;
+let jobsPoll = null;
 
 function setConn(state, text) {
   $("conn").className = state;
@@ -24,6 +25,72 @@ function updateButtons() {
   $("run").disabled = !connected;
   $("add").disabled = !connected;
   $("refresh").disabled = !connected;
+  $("refreshJobs").disabled = !connected;
+}
+
+function formatJobTime(job) {
+  const value = job.finished_at || job.started_at || job.created_at;
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function renderJobs(jobs) {
+  $("jobsList").replaceChildren();
+  if (!jobs.length) {
+    $("jobsList").append(el("div", { class: "jobs-empty" }, "No recent jobs."));
+    return;
+  }
+
+  const queued = jobs.filter((job) => job.status === "queued");
+  for (const job of jobs) {
+    const statusText =
+      job.status === "queued"
+        ? `Queued · #${Math.max(1, queued.findIndex((item) => item.id === job.id) + 1)}`
+        : job.status === "running"
+          ? "Running"
+          : job.status === "succeeded"
+            ? "Succeeded"
+            : "Failed";
+    const row = el("button", { class: `job-row ${job.status}`, type: "button" });
+    row.append(
+      el("span", { class: "job-status" },
+        el("span", { class: `job-status-dot ${job.status}`, "aria-hidden": "true" }),
+        statusText),
+      el("span", { class: "job-main" },
+        el("strong", {}, job.symbol),
+        el("span", { class: "muted" }, job.type)),
+      el("span", { class: "job-time" }, formatJobTime(job)),
+    );
+    row.addEventListener("click", () => openJob(job.id));
+    $("jobsList").append(row);
+  }
+}
+
+async function refreshJobs() {
+  if (!connected) return;
+  try {
+    const jobs = await api("/jobs?limit=5");
+    renderJobs(jobs);
+  } catch (error) {
+    $("jobsList").replaceChildren(
+      el("div", { class: "jobs-empty jobs-error" }, `Could not load jobs: ${error.message}`),
+    );
+  }
+}
+
+async function openJob(jobId) {
+  try {
+    const job = await api(`/jobs/${jobId}`);
+    $("runStatus").replaceChildren(
+      badge(job.status === "succeeded" ? "up" : job.status === "failed" ? "down" : "run", job.status),
+    );
+    $("results").replaceChildren(...renderJob(job));
+  } catch (error) {
+    hint("runHint", `Could not load job: ${error.message}`, "bad");
+  }
 }
 
 async function connect() {
@@ -43,6 +110,9 @@ async function connect() {
     $("symbolCount").textContent = `${list.length} symbols`;
     hint("settingsHint", "Connected.", "ok");
     hint("runHint", "");
+    await refreshJobs();
+    if (jobsPoll) clearInterval(jobsPoll);
+    jobsPoll = setInterval(refreshJobs, POLL_MS);
     $("settingsDialog").close();
   } catch (error) {
     connected = false;
@@ -54,6 +124,10 @@ async function connect() {
 }
 
 function disconnect() {
+  if (jobsPoll) {
+    clearInterval(jobsPoll);
+    jobsPoll = null;
+  }
   $("apiKey").value = "";
   $("apiKey").type = "password";
   $("showKey").textContent = "Show";
@@ -62,6 +136,7 @@ function disconnect() {
   $("symbolList").replaceChildren();
   $("symbolCount").textContent = "0 symbols";
   setConn("bad", "Disconnected");
+  $("jobsList").replaceChildren(el("div", { class: "jobs-empty" }, "Connect to view recent jobs."));
   hint("settingsHint", "Disconnected.");
   hint("runHint", "Connect in Settings to run analysis.", "bad");
   updateButtons();
@@ -70,6 +145,7 @@ function disconnect() {
 async function waitForJob(id, startedAt) {
   for (;;) {
     const job = await api(`/jobs/${id}`);
+    await refreshJobs();
     if (job.status === "succeeded" || job.status === "failed") return job;
     const seconds = Math.round((Date.now() - startedAt) / 1000);
     $("runStatus").replaceChildren(badge("run", `${job.status} · ${seconds}s`));
@@ -90,6 +166,7 @@ async function runAnalysis() {
   try {
     const accepted = await api("/jobs", { method: "POST", body: JSON.stringify({ type: $("type").value, symbol }) });
     $("runStatus").replaceChildren(badge("run", "queued"));
+    await refreshJobs();
     const job = await waitForJob(accepted.id, startedAt);
     const seconds = Math.round((Date.now() - startedAt) / 1000);
     $("runStatus").replaceChildren(
@@ -136,6 +213,7 @@ async function refreshMarketData() {
   hint("runHint", "Starting market data refresh...");
   try {
     const accepted = await api("/refresh", { method: "POST" });
+    await refreshJobs();
     const job = await waitForJob(accepted.id, Date.now());
     if (job.status === "succeeded") {
       const result = job.results?.[0]?.data;
@@ -158,6 +236,7 @@ $("addForm").addEventListener("submit", (event) => {
   addStock();
 });
 $("refresh").addEventListener("click", refreshMarketData);
+$("refreshJobs").addEventListener("click", refreshJobs);
 $("connectionForm").addEventListener("submit", (event) => {
   event.preventDefault();
   connect();

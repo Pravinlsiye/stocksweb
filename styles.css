@@ -369,6 +369,129 @@ select:focus {
   border-top: 1px solid var(--line);
 }
 
+.jobs-section {
+  margin-top: 18px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.jobs-refresh {
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.jobs-list {
+  display: grid;
+  border-top: 1px solid var(--line);
+}
+
+.jobs-empty {
+  min-height: 72px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.jobs-error {
+  color: var(--danger);
+}
+
+.job-row {
+  width: 100%;
+  min-height: 58px;
+  display: grid;
+  grid-template-columns: 122px minmax(120px, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--panel);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 100ms ease;
+}
+
+.job-row:last-child {
+  border-bottom: 0;
+}
+
+.job-row:hover {
+  background: oklch(98% 0.008 155);
+}
+
+.job-row:active {
+  transform: scale(0.995);
+}
+
+.job-status,
+.job-main,
+.job-time {
+  min-width: 0;
+}
+
+.job-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.job-status-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.job-status-dot.queued {
+  background: var(--warning);
+}
+
+.job-status-dot.running {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px oklch(52% 0.12 155 / 12%);
+}
+
+.job-status-dot.succeeded {
+  background: var(--accent);
+}
+
+.job-status-dot.failed {
+  background: var(--danger);
+}
+
+.job-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.job-main strong {
+  font-size: 13px;
+  letter-spacing: -0.01em;
+}
+
+.job-main .muted {
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.job-time {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .empty-state {
   text-align: center;
   color: var(--muted);
@@ -924,8 +1047,17 @@ details.log pre {
 
   .analysis-panel,
   .add-panel,
-  .results-section {
+  .results-section,
+  .jobs-section {
     padding: 16px;
+  }
+
+  .job-row {
+    grid-template-columns: 96px minmax(90px, 1fr);
+  }
+
+  .job-time {
+    display: none;
   }
 
   .analysis-controls {
