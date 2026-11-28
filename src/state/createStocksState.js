@@ -1,5 +1,4 @@
 import { createSignal } from "solid-js";
-import { GoogleGenAI } from "@google/genai";
 import { apiRequest } from "../api";
 
 const POLL_MS = 3000;
@@ -7,9 +6,6 @@ const POLL_MS = 3000;
 export function createStocksState() {
   const [key, setKey] = createSignal("");
   const [showKey, setShowKey] = createSignal(false);
-  const [geminiKey, setGeminiKey] = createSignal("");
-  const [showGeminiKey, setShowGeminiKey] = createSignal(false);
-  const [geminiModel, setGeminiModel] = createSignal("gemini-4-hydrogen");
   const [connected, setConnected] = createSignal(false);
   const [symbols, setSymbols] = createSignal([]);
   const [symbol, setSymbol] = createSignal("");
@@ -26,11 +22,6 @@ export function createStocksState() {
   const [jobs, setJobs] = createSignal([]);
   const [jobResults, setJobResults] = createSignal([]);
   const [jobError, setJobError] = createSignal("");
-  const [aiQuestion, setAiQuestion] = createSignal("");
-  const [aiAnswer, setAiAnswer] = createSignal("");
-  const [aiSources, setAiSources] = createSignal([]);
-  const [aiError, setAiError] = createSignal("");
-  const [aiLoading, setAiLoading] = createSignal(false);
 
   async function connect(event) {
     event?.preventDefault();
@@ -60,12 +51,6 @@ export function createStocksState() {
   function disconnect() {
     setKey("");
     setShowKey(false);
-    setGeminiKey("");
-    setShowGeminiKey(false);
-    setAiQuestion("");
-    setAiAnswer("");
-    setAiSources([]);
-    setAiError("");
     setSymbols([]);
     setConnected(false);
     setJobs([]);
@@ -101,9 +86,6 @@ export function createStocksState() {
       setRunStatusTone(job.status === "succeeded" ? "up" : job.status === "failed" ? "down" : "run");
       setJobError(job.error || "");
       setJobResults(job.results || []);
-      setAiAnswer("");
-      setAiSources([]);
-      setAiError("");
       return true;
     } catch (error) {
       setRunHint(`Could not load job: ${error.message}`);
@@ -134,9 +116,6 @@ export function createStocksState() {
     setRunHint("");
     setJobResults([]);
     setJobError("");
-    setAiAnswer("");
-    setAiSources([]);
-    setAiError("");
     setRunStatus("queued");
     setRunStatusTone("run");
     const startedAt = Date.now();
@@ -213,96 +192,14 @@ export function createStocksState() {
     }
   }
 
-  function extractSources(interaction) {
-    const sources = new Map();
-    for (const step of interaction?.steps || []) {
-      if (step.type !== "model_output") continue;
-      for (const block of step.content || []) {
-        for (const annotation of block.annotations || []) {
-          if (annotation.type !== "url_citation") continue;
-          const url = annotation.url || annotation.urlCitation?.url;
-          const title = annotation.title || annotation.urlCitation?.title || url;
-          if (url) sources.set(url, { url, title });
-        }
-      }
-    }
-    return [...sources.values()];
-  }
-
-  async function askGemini(event) {
-    event?.preventDefault();
-    const question = aiQuestion().trim();
-    if (!geminiKey().trim()) {
-      setAiError("Add a Gemini API key in Settings.");
-      setAiAnswer("");
-      setAiSources([]);
-      return;
-    }
-    if (!jobResults().length) {
-      setAiError("Run an analysis before asking Gemini.");
-      setAiAnswer("");
-      setAiSources([]);
-      return;
-    }
-    if (!question) {
-      setAiError("Enter a question about the stock response.");
-      setAiAnswer("");
-      setAiSources([]);
-      return;
-    }
-    setAiLoading(true);
-    setAiError("");
-    setAiAnswer("");
-    setAiSources([]);
-    try {
-      const ai = new GoogleGenAI({ apiKey: geminiKey().trim() });
-      const context = JSON.stringify({
-        symbol: symbol(),
-        analysis_type: analysisType(),
-        results: jobResults(),
-      }, null, 2).slice(0, 12000);
-      const prompt = [
-        "You are an educational market-analysis assistant.",
-        "Use only the supplied stock-analysis response and current Google Search results.",
-        "Search for the latest relevant news for the exact stock or company.",
-        "Clearly separate: key interpretation, latest news, bullish evidence, bearish evidence, market-impact assessment, risks, and what would invalidate the view.",
-        "Label headline reactions as speculative and do not invent facts or certainty.",
-        "Do not guarantee a trade outcome. State that this is not personalized financial advice.",
-        "Keep the answer concise and practical.",
-        "",
-        "Stock-analysis response:",
-        context,
-        "",
-        "User question:",
-        question,
-      ].join("\n");
-      const interaction = await ai.interactions.create({
-        model: geminiModel().trim(),
-        input: prompt,
-        tools: [{ type: "google_search" }],
-      });
-      const answer = interaction.output_text
-        || interaction.outputs?.map((output) => output.text || "").filter(Boolean).join("\n")
-        || "Gemini returned no text response.";
-      setAiAnswer(answer);
-      setAiSources(extractSources(interaction));
-    } catch (error) {
-      setAiError(error instanceof Error ? error.message : "Gemini request failed.");
-    } finally {
-      setAiLoading(false);
-    }
-  }
 
   return {
     key, setKey, showKey, setShowKey,
-    geminiKey, setGeminiKey, showGeminiKey, setShowGeminiKey,
-    geminiModel, setGeminiModel,
-    aiQuestion, setAiQuestion, aiAnswer, aiSources, aiError, aiLoading,
     connected, symbols, symbol, setSymbol, analysisType, setAnalysisType,
     newSymbol, setNewSymbol, runStatus, runStatusTone, runHint, runHintTone,
     addHint, addHintTone, settingsHint, settingsHintTone,
     jobs, jobResults, jobError,
     connect, disconnect, refreshJobs, openJob, runAnalysis, addStock,
-    refreshMarketData, askGemini, openActivityPlaceholder: true,
+    refreshMarketData, openActivityPlaceholder: true,
   };
 }

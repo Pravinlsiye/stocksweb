@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
 import JobReports from "./JobReports";
-import AiPanel from "./AiPanel";
+import AgentPromptPanel from "./AgentPromptPanel";
 
 export default function ResultsSection(props) {
   const state = props.state;
@@ -25,7 +25,7 @@ export default function ResultsSection(props) {
       >
         <JobReports results={state.jobResults()} error={state.jobError()} />
         <Show when={state.jobResults().length}>
-          <AiPanel state={state} />
+          <AgentPromptPanel state={state} />
         </Show>
       </Show>
     </section>

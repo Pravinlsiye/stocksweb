@@ -776,6 +776,33 @@ code {
   min-width: 112px;
 }
 
+.copy-button {
+  min-height: 36px;
+  min-width: 112px;
+  font-size: 12px;
+}
+
+.agent-prompt-label {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.agent-prompt {
+  width: 100%;
+  min-height: 220px;
+  resize: vertical;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--ink);
+  background: var(--panel);
+  font: 11px/1.55 "Cascadia Mono", Consolas, monospace;
+  outline: none;
+}
+
 .ai-answer {
   margin-top: 14px;
   padding: 14px;

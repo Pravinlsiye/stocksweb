@@ -48,33 +48,7 @@ export default function SettingsDialog(props) {
               </button>
             </div>
           </div>
-          <div class="field">
-            <label for="geminiKey">Gemini API key</label>
-            <div class="secret-control">
-              <input
-                id="geminiKey"
-                type={state.showGeminiKey() ? "text" : "password"}
-                value={state.geminiKey()}
-                onInput={(event) => state.setGeminiKey(event.currentTarget.value)}
-                autocomplete="off"
-                placeholder="Enter Gemini API key"
-              />
-              <button class="show-key-button" type="button" onClick={() => state.setShowGeminiKey((value) => !value)}>
-                {state.showGeminiKey() ? "Hide" : "Show"}
-              </button>
-            </div>
-          </div>
-          <div class="field">
-            <label for="geminiModel">Gemini model</label>
-            <input
-              id="geminiModel"
-              value={state.geminiModel()}
-              onInput={(event) => state.setGeminiModel(event.currentTarget.value)}
-              placeholder="gemini-4-hydrogen"
-              autocomplete="off"
-            />
-          </div>
-          <p class="key-note">Keys stay only in this browser tab and are never stored by the app.</p>
+          <p class="key-note">The Stocks API key stays only in this browser tab and is never stored by the app.</p>
           <div class={`settings-feedback hint ${state.settingsHintTone()}`}>{state.settingsHint()}</div>
         </div>
         <div class="settings-footer">

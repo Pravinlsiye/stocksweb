@@ -16,12 +16,13 @@ npm run dev
 
 Open `http://localhost:8080`, then open Settings and enter the API key.
 The API endpoint is fixed to `https://api.y2ksaas.com`.
-The Stocks API and Gemini keys are kept only in memory and are not persisted.
+The Stocks API key is kept only in memory and is not persisted.
 
 ## SolidJS structure
 
 - `src/App.jsx`: application shell
-- `src/state/createStocksState.js`: API, job, settings, and Gemini state
+- `src/state/createStocksState.js`: API, job, settings, and report state
+- `src/components/AgentPromptPanel.jsx`: copy prompt for external agent chats
 - `src/components/`: independent UI panels and dialogs
 - `src/components/JobReports.jsx`: stock report rendering
 - `src/api.js`: Stocks API request handling
