@@ -1,16 +1,17 @@
 # StocksWeb
 
-Static web interface for the StocksAOI API.
+SolidJS web interface for the StocksAOI API.
 
 The deployed site is available at
 https://pravinlsiye.github.io/stocksweb/.
 
 ## Run locally
 
-Serve this folder with any static server, for example:
+Install dependencies and run the Vite development server:
 
 ```powershell
-python -m http.server 8080
+npm install
+npm run dev
 ```
 
 Open `http://localhost:8080`, then open Settings and enter the API key.

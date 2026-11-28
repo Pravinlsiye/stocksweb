@@ -1,3 +1,6 @@
 __pycache__/
 .DS_Store
 Thumbs.db
+node_modules/
+dist/
+dist-site/

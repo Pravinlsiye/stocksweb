@@ -20,13 +20,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Prepare Pages artifact
-        run: |
-          mkdir -p dist-site
-          cp index.html styles.css dist-site/
-          cp -r js dist-site/
-          cp dist-site/index.html dist-site/404.html
-          touch dist-site/.nojekyll
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build
+        env:
+          VITE_BASE: /${{ github.event.repository.name }}/
+        run: npm run build:site
+
+      - name: Add SPA fallback
+        run: cp dist-site/index.html dist-site/404.html
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
