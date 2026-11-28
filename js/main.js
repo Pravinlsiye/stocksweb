@@ -117,7 +117,9 @@ async function addStock() {
 $("run").addEventListener("click", runAnalysis);
 $("symbol").addEventListener("keydown", (event) => { if (event.key === "Enter" && connected) runAnalysis(); });
 $("add").addEventListener("click", addStock);
-$("connect").addEventListener("click", connect);
-$("apiKey").addEventListener("keydown", (event) => { if (event.key === "Enter") connect(); });
+$("connectionForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  connect();
+});
 
 $("settings").open = true;

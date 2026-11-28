@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Stocks Analysis</title>
   <link rel="stylesheet" href="styles.css">
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/main.js?v=20261128"></script>
 </head>
 <body>
   <header>
@@ -18,13 +18,13 @@
       <details class="settings" id="settings">
         <summary>Connection</summary>
         <p class="hint">Enter the API key supplied by the administrator to connect to <code>api.y2ksaas.com</code>.</p>
-        <div class="row spaced">
+        <form class="row spaced" id="connectionForm">
           <div class="field key-field">
             <label for="apiKey">API key</label>
             <input id="apiKey" type="password" autocomplete="current-password" placeholder="Enter API key">
           </div>
-          <button id="connect" class="secondary" type="button">Connect</button>
-        </div>
+          <button id="connect" class="secondary" type="submit">Connect</button>
+        </form>
       </details>
     </section>
 
