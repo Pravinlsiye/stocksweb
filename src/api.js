@@ -87,7 +87,8 @@ export async function generateGeminiContent(key, model, prompt) {
         },
       ],
       generationConfig: {
-        temperature: 0.2,
+        temperature: 0.1,
+        maxOutputTokens: 220,
       },
     }),
   });
