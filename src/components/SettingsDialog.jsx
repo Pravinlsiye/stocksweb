@@ -1,4 +1,4 @@
-import { For } from "solid-js";
+import { Show } from "solid-js";
 
 export default function SettingsDialog(props) {
   const state = props.state;
@@ -48,8 +48,36 @@ export default function SettingsDialog(props) {
               </button>
             </div>
           </div>
-          <p class="key-note">The Stocks API key stays only in this browser tab and is never stored by the app.</p>
+          <p class="key-note">The Stocks API key is stored in local storage on this browser for automatic connection.</p>
+          <div class="field">
+            <label for="geminiApiKey">Gemini API key <span class="optional-label">(optional)</span></label>
+            <div class="secret-control">
+              <input
+                id="geminiApiKey"
+                type={state.showGeminiKey() ? "text" : "password"}
+                value={state.geminiKey()}
+                onInput={(event) => state.setGeminiKey(event.currentTarget.value)}
+                autocomplete="off"
+                placeholder="Enter Google AI Studio key"
+              />
+              <button class="show-key-button" type="button" onClick={() => state.setShowGeminiKey((value) => !value)}>
+                {state.showGeminiKey() ? "Hide" : "Show"}
+              </button>
+            </div>
+          </div>
+          <button
+            class="button secondary-button settings-model-button"
+            type="button"
+            disabled={state.geminiModelsLoading() || !state.geminiKey().trim()}
+            onClick={state.loadGeminiModels}
+          >
+            {state.geminiModelsLoading() ? "Loading..." : "Load available models"}
+          </button>
+          <p class="key-note">Gemini is optional. Its key and selected model are stored in local storage on this browser.</p>
           <div class={`settings-feedback hint ${state.settingsHintTone()}`}>{state.settingsHint()}</div>
+          <Show when={state.geminiStatus()}>
+            <div class={`settings-feedback hint ${state.geminiStatusTone()}`}>{state.geminiStatus()}</div>
+          </Show>
         </div>
         <div class="settings-footer">
           <button class="button text-button" type="button" onClick={state.disconnect}>Disconnect</button>

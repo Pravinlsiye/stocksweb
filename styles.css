@@ -713,6 +713,11 @@ code {
   line-height: 1.5;
 }
 
+.optional-label {
+  color: var(--muted);
+  font-weight: 500;
+}
+
 .settings-feedback {
   min-height: 18px;
   margin: 0;
@@ -774,6 +779,53 @@ code {
 
 .ai-actions .button {
   min-width: 112px;
+}
+
+.ai-toolbar {
+  display: grid;
+  grid-template-columns: minmax(220px, 420px) auto;
+  align-items: end;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.ai-model-field select {
+  height: 36px;
+  min-width: 220px;
+  font-size: 12px;
+}
+
+.ai-refresh-button {
+  min-height: 36px;
+  margin-bottom: 0;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.settings-model-button {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.ai-actions {
+  margin-top: 12px;
+}
+
+.ai-actions .hint {
+  margin: 0;
+}
+
+.ai-answer-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.ai-answer-heading h3 {
+  margin: 0;
 }
 
 .copy-button {
@@ -1249,6 +1301,24 @@ details.log pre {
   .app-header {
     height: 64px;
     padding: 0 14px;
+  }
+
+  .ai-toolbar {
+    grid-template-columns: 1fr;
+  }
+
+  .ai-model-field select,
+  .ai-refresh-button {
+    width: 100%;
+  }
+
+  .ai-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .ai-actions .button {
+    width: 100%;
   }
 
   .brand-subtitle,

@@ -1,10 +1,37 @@
 import { createSignal } from "solid-js";
-import { apiRequest } from "../api";
+import {
+  apiRequest,
+  generateGeminiContent,
+  listGeminiModels,
+} from "../api";
 
 const POLL_MS = 3000;
+const STOCKS_KEY_STORAGE = "stocksapi.key";
+const GEMINI_KEY_STORAGE = "gemini.key";
+const GEMINI_MODEL_STORAGE = "gemini.model";
+
+function readStoredValue(key) {
+  try {
+    return window.localStorage.getItem(key) || "";
+  } catch {
+    return "";
+  }
+}
+
+function writeStoredValue(key, value) {
+  try {
+    if (value) {
+      window.localStorage.setItem(key, value);
+    } else {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Storage may be unavailable in private or restricted browser contexts.
+  }
+}
 
 export function createStocksState() {
-  const [key, setKey] = createSignal("");
+  const [key, setKeySignal] = createSignal(readStoredValue(STOCKS_KEY_STORAGE));
   const [showKey, setShowKey] = createSignal(false);
   const [connected, setConnected] = createSignal(false);
   const [symbols, setSymbols] = createSignal([]);
@@ -22,6 +49,33 @@ export function createStocksState() {
   const [jobs, setJobs] = createSignal([]);
   const [jobResults, setJobResults] = createSignal([]);
   const [jobError, setJobError] = createSignal("");
+  const [geminiKey, setGeminiKeySignal] = createSignal(readStoredValue(GEMINI_KEY_STORAGE));
+  const [showGeminiKey, setShowGeminiKey] = createSignal(false);
+  const [geminiModels, setGeminiModels] = createSignal([]);
+  const [geminiModel, setGeminiModelSignal] = createSignal(
+    readStoredValue(GEMINI_MODEL_STORAGE) || "gemini-flash-lite-latest",
+  );
+  const [geminiModelsLoading, setGeminiModelsLoading] = createSignal(false);
+  const [geminiGenerating, setGeminiGenerating] = createSignal(false);
+  const [geminiStatus, setGeminiStatus] = createSignal("");
+  const [geminiStatusTone, setGeminiStatusTone] = createSignal("");
+  const [geminiAnswer, setGeminiAnswer] = createSignal("");
+  const [geminiSources, setGeminiSources] = createSignal([]);
+
+  function setKey(value) {
+    setKeySignal(value);
+    writeStoredValue(STOCKS_KEY_STORAGE, value.trim());
+  }
+
+  function setGeminiKey(value) {
+    setGeminiKeySignal(value);
+    writeStoredValue(GEMINI_KEY_STORAGE, value.trim());
+  }
+
+  function setGeminiModel(value) {
+    setGeminiModelSignal(value);
+    writeStoredValue(GEMINI_MODEL_STORAGE, value);
+  }
 
   async function connect(event) {
     event?.preventDefault();
@@ -61,6 +115,127 @@ export function createStocksState() {
     setRunHintTone("bad");
     setSettingsHint("Disconnected.");
     setSettingsHintTone("");
+    setGeminiKey("");
+    setShowGeminiKey(false);
+    setGeminiModels([]);
+    setGeminiModel("gemini-flash-lite-latest");
+    setGeminiAnswer("");
+    setGeminiSources([]);
+    setGeminiStatus("");
+    setGeminiStatusTone("");
+  }
+
+  async function loadGeminiModels() {
+    const normalizedKey = geminiKey().trim();
+    if (!normalizedKey) {
+      setGeminiStatus("Enter a Gemini API key.");
+      setGeminiStatusTone("bad");
+      return false;
+    }
+
+    setGeminiModelsLoading(true);
+    setGeminiStatus("Loading available Gemini models...");
+    setGeminiStatusTone("");
+    try {
+      const models = await listGeminiModels(normalizedKey);
+      setGeminiModels(models);
+
+      const availableIds = models.map((model) => model.id);
+      if (!availableIds.includes(geminiModel())) {
+        const preferred = availableIds.find((id) => id === "gemini-flash-lite-latest")
+          || availableIds.find((id) => id === "gemini-flash-latest")
+          || availableIds[0];
+        if (preferred) setGeminiModel(preferred);
+      }
+
+      setGeminiStatus(`Loaded ${models.length} Gemini model${models.length === 1 ? "" : "s"}.`);
+      setGeminiStatusTone("ok");
+      return true;
+    } catch (error) {
+      setGeminiModels([]);
+      setGeminiStatus(`Could not load Gemini models: ${error.message}`);
+      setGeminiStatusTone("bad");
+      return false;
+    } finally {
+      setGeminiModelsLoading(false);
+    }
+  }
+
+  async function runGeminiPrompt(prompt) {
+    const normalizedKey = geminiKey().trim();
+    if (!normalizedKey) {
+      setGeminiStatus("Enter a Gemini API key in Settings.");
+      setGeminiStatusTone("bad");
+      return false;
+    }
+    if (!prompt.trim()) {
+      setGeminiStatus("Enter a prompt.");
+      setGeminiStatusTone("bad");
+      return false;
+    }
+    if (!geminiModel()) {
+      setGeminiStatus("Select a Gemini model.");
+      setGeminiStatusTone("bad");
+      return false;
+    }
+
+    setGeminiGenerating(true);
+    setGeminiAnswer("");
+    setGeminiSources([]);
+    setGeminiStatus(`Generating with ${geminiModel()}...`);
+    setGeminiStatusTone("");
+    try {
+      const response = await generateGeminiContent(
+        normalizedKey,
+        geminiModel(),
+        prompt,
+      );
+      const answer = (response.candidates || [])
+        .flatMap((candidate) =>
+          (candidate.content?.parts || [])
+            .map((part) => part.text || "")
+            .filter(Boolean),
+        )
+        .join("\n\n")
+        .trim();
+
+      if (!answer) {
+        throw new Error("The selected model returned no text.");
+      }
+
+      const sources = [];
+      for (const candidate of response.candidates || []) {
+        for (const chunk of candidate.groundingMetadata?.groundingChunks || []) {
+          const web = chunk.web;
+          if (web?.uri && !sources.some((source) => source.uri === web.uri)) {
+            sources.push({
+              title: web.title || web.uri,
+              uri: web.uri,
+            });
+          }
+        }
+        for (const citation of candidate.citationMetadata?.citationSources || []) {
+          if (citation.uri && !sources.some((source) => source.uri === citation.uri)) {
+            sources.push({
+              title: citation.title || citation.uri,
+              uri: citation.uri,
+            });
+          }
+        }
+      }
+
+      setGeminiAnswer(answer);
+      setGeminiSources(sources);
+      setGeminiStatus(`Response ready · ${geminiModel()}`);
+      setGeminiStatusTone("ok");
+      return true;
+    } catch (error) {
+      setGeminiStatus(`Gemini request failed: ${error.message}`);
+      setGeminiStatusTone("bad");
+      return false;
+    } finally {
+      setGeminiGenerating(false);
+    }
   }
 
   async function refreshJobs() {
@@ -199,7 +374,11 @@ export function createStocksState() {
     newSymbol, setNewSymbol, runStatus, runStatusTone, runHint, runHintTone,
     addHint, addHintTone, settingsHint, settingsHintTone,
     jobs, jobResults, jobError,
+    geminiKey, setGeminiKey, showGeminiKey, setShowGeminiKey,
+    geminiModels, geminiModel, setGeminiModel, geminiModelsLoading,
+    geminiGenerating, geminiStatus, geminiStatusTone, geminiAnswer, geminiSources,
     connect, disconnect, refreshJobs, openJob, runAnalysis, addStock,
     refreshMarketData, openActivityPlaceholder: true,
+    loadGeminiModels, runGeminiPrompt,
   };
 }

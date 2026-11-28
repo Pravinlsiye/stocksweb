@@ -12,7 +12,15 @@ export default function App() {
   let settingsDialog;
   let activityDialog;
 
-  onMount(() => settingsDialog.showModal());
+  onMount(async () => {
+    if (!state.key().trim()) {
+      settingsDialog.showModal();
+      return;
+    }
+
+    const connected = await state.connect();
+    if (!connected) settingsDialog.showModal();
+  });
 
   async function openActivity() {
     activityDialog.showModal();
