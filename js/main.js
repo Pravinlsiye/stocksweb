@@ -9,7 +9,6 @@ const API_URL = "https://api.y2ksaas.com";
 const api = createApi(() => ({ url: API_URL, key: $("apiKey").value }));
 let symbols = new Set();
 let connected = false;
-let jobsPoll = null;
 
 function setConn(state, text) {
   $("conn").className = state;
@@ -26,6 +25,7 @@ function updateButtons() {
   $("add").disabled = !connected;
   $("refresh").disabled = !connected;
   $("refreshJobs").disabled = !connected;
+  $("activityButton").disabled = !connected;
 }
 
 function formatJobTime(job) {
@@ -110,9 +110,6 @@ async function connect() {
     $("symbolCount").textContent = `${list.length} symbols`;
     hint("settingsHint", "Connected.", "ok");
     hint("runHint", "");
-    await refreshJobs();
-    if (jobsPoll) clearInterval(jobsPoll);
-    jobsPoll = setInterval(refreshJobs, POLL_MS);
     $("settingsDialog").close();
   } catch (error) {
     connected = false;
@@ -124,10 +121,6 @@ async function connect() {
 }
 
 function disconnect() {
-  if (jobsPoll) {
-    clearInterval(jobsPoll);
-    jobsPoll = null;
-  }
   $("apiKey").value = "";
   $("apiKey").type = "password";
   $("showKey").textContent = "Show";
@@ -145,7 +138,6 @@ function disconnect() {
 async function waitForJob(id, startedAt) {
   for (;;) {
     const job = await api(`/jobs/${id}`);
-    await refreshJobs();
     if (job.status === "succeeded" || job.status === "failed") return job;
     const seconds = Math.round((Date.now() - startedAt) / 1000);
     $("runStatus").replaceChildren(badge("run", `${job.status} · ${seconds}s`));
@@ -166,7 +158,6 @@ async function runAnalysis() {
   try {
     const accepted = await api("/jobs", { method: "POST", body: JSON.stringify({ type: $("type").value, symbol }) });
     $("runStatus").replaceChildren(badge("run", "queued"));
-    await refreshJobs();
     const job = await waitForJob(accepted.id, startedAt);
     const seconds = Math.round((Date.now() - startedAt) / 1000);
     $("runStatus").replaceChildren(
@@ -213,7 +204,6 @@ async function refreshMarketData() {
   hint("runHint", "Starting market data refresh...");
   try {
     const accepted = await api("/refresh", { method: "POST" });
-    await refreshJobs();
     const job = await waitForJob(accepted.id, Date.now());
     if (job.status === "succeeded") {
       const result = job.results?.[0]?.data;
@@ -237,6 +227,14 @@ $("addForm").addEventListener("submit", (event) => {
 });
 $("refresh").addEventListener("click", refreshMarketData);
 $("refreshJobs").addEventListener("click", refreshJobs);
+$("activityButton").addEventListener("click", async () => {
+  $("activityDialog").showModal();
+  await refreshJobs();
+});
+$("closeActivity").addEventListener("click", () => $("activityDialog").close());
+$("activityDialog").addEventListener("click", (event) => {
+  if (event.target === $("activityDialog")) $("activityDialog").close();
+});
 $("connectionForm").addEventListener("submit", (event) => {
   event.preventDefault();
   connect();

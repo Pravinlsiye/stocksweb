@@ -377,6 +377,53 @@ select:focus {
   background: var(--panel);
 }
 
+.activity-dialog {
+  width: min(680px, calc(100% - 24px));
+  max-height: calc(100dvh - 32px);
+  margin: 16px 16px 16px auto;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  color: var(--ink);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.activity-dialog[open] {
+  animation: settings-enter 180ms var(--ease-out);
+}
+
+.activity-dialog::backdrop {
+  background: oklch(20% 0.02 155 / 35%);
+  backdrop-filter: blur(2px);
+}
+
+.activity-sheet {
+  min-height: 100%;
+}
+
+.activity-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.activity-header h2 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+
+.activity-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .jobs-refresh {
   min-height: 36px;
   padding: 0 10px;
@@ -1074,6 +1121,16 @@ details.log pre {
     width: calc(100% - 16px);
     max-height: calc(100dvh - 16px);
     margin: 8px;
+  }
+
+  .activity-dialog {
+    width: calc(100% - 16px);
+    max-height: calc(100dvh - 16px);
+    margin: 8px;
+  }
+
+  .activity-header {
+    padding: 16px;
   }
 
   .report-head,
