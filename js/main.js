@@ -27,7 +27,25 @@ function updateButtons() {
 }
 
 async function connect() {
-  localStorage.setItem(STORE.url, $("apiUrl").value.trim());
+  const rawUrl = $("apiUrl").value.trim();
+  let url;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    $("settings").open = true;
+    hint("runHint", "Enter a valid HTTPS API URL.", "bad");
+    return;
+  }
+
+  if (location.protocol === "https:" && url.protocol !== "https:") {
+    localStorage.removeItem(STORE.url);
+    $("apiUrl").value = "";
+    $("settings").open = true;
+    hint("runHint", "A GitHub Pages site requires an HTTPS API URL.", "bad");
+    return;
+  }
+
+  localStorage.setItem(STORE.url, url.toString().replace(/\/+$/, ""));
   setConn("", "connecting...");
   try {
     const list = await api("/symbols");
@@ -116,5 +134,11 @@ $("add").addEventListener("click", addStock);
 $("connect").addEventListener("click", connect);
 $("apiKey").addEventListener("keydown", (event) => { if (event.key === "Enter") connect(); });
 
-$("apiUrl").value = localStorage.getItem(STORE.url) || DEFAULT_URL;
+const storedUrl = localStorage.getItem(STORE.url) || DEFAULT_URL;
+if (location.protocol === "https:" && /^http:/i.test(storedUrl)) {
+  localStorage.removeItem(STORE.url);
+  $("apiUrl").value = "";
+} else {
+  $("apiUrl").value = storedUrl;
+}
 $("settings").open = true;
