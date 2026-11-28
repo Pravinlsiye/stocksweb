@@ -37,6 +37,12 @@ function formatJobTime(job) {
     : date.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+function formatDuration(seconds) {
+  if (!Number.isFinite(seconds)) return "";
+  if (seconds < 60) return `${seconds}s`;
+  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}
+
 function renderJobs(jobs) {
   $("jobsList").replaceChildren();
   if (!jobs.length) {
@@ -62,7 +68,11 @@ function renderJobs(jobs) {
       el("span", { class: "job-main" },
         el("strong", {}, job.symbol),
         el("span", { class: "muted" }, job.type)),
-      el("span", { class: "job-time" }, formatJobTime(job)),
+      el("span", { class: "job-time" },
+        formatJobTime(job),
+        job.duration_seconds !== null && job.duration_seconds !== undefined
+          ? el("span", { class: "job-duration" }, formatDuration(job.duration_seconds))
+          : null),
     );
     row.addEventListener("click", () => openJob(job.id));
     $("jobsList").append(row);

@@ -8,11 +8,16 @@ function verdict(d) {
     metric("Bias", d.bias),
     metric("Confidence", `${d.confidence_pct}%`),
     metric("Call", d.call.direction),
-    el("div", { class: "verdict-end" }, el("div", { class: "big" }, num(d.quote.ltp)), signed(d.quote.chg_pct)));
+    el("div", { class: "verdict-end" },
+      el("div", { class: "verdict-date" }, d.session_date),
+      el("div", { class: "big" }, num(d.quote.ltp)),
+      signed(d.quote.chg_pct)));
 }
 
 function tradingCall(call) {
-  if (!call.entry_low) return tile("Trading call", el("p", {}, "No trade – wait for confirmation."));
+  if (!call.entry_low) return tile("Trading call",
+    el("p", { class: "no-trade" }, "No trade"),
+    el("p", { class: "muted small" }, "Wait for confirmation before entering."));
   return tile("Trading call",
     kv([
       ["Entry", `${num(call.entry_low)} – ${num(call.entry_high)}`],
@@ -76,7 +81,17 @@ function pattern(p) {
     ["Avg cum at slot", signed(p.cum_at_slot, 3)],
     ["Next buy window", p.next_buy ? `${p.next_buy.time} (${pct(p.next_buy.cum_pct, 3)})` : "–"],
     ["Next sell window", p.next_sell ? `${p.next_sell.time} (${pct(p.next_sell.cum_pct, 3)})` : "–"],
-  ]));
+  ]),
+  p.buy_windows?.length
+    ? el("div", { class: "window-list" },
+        el("span", { class: "window-label" }, "Buy"),
+        p.buy_windows.map((w) => el("span", { class: "window-chip buy" }, `${w.time} ${pct(w.cum_pct, 2)}`)))
+    : null,
+  p.sell_windows?.length
+    ? el("div", { class: "window-list" },
+        el("span", { class: "window-label" }, "Sell"),
+        p.sell_windows.map((w) => el("span", { class: "window-chip sell" }, `${w.time} ${pct(w.cum_pct, 2)}`)))
+    : null);
 }
 
 function candles(list) {

@@ -537,6 +537,13 @@ select:focus {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  text-align: right;
+}
+
+.job-duration {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
 }
 
 .empty-state {
@@ -854,6 +861,52 @@ code {
   text-align: right;
   color: var(--muted);
   font-size: 12px;
+}
+
+.verdict-date {
+  margin-bottom: 3px;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.no-trade {
+  margin: 0 0 4px;
+  font-weight: 800;
+}
+
+.window-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.window-label {
+  margin-right: 2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.window-chip {
+  padding: 5px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.window-chip.buy {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+.window-chip.sell {
+  color: var(--danger);
+  background: var(--danger-soft);
 }
 
 .levels,
