@@ -4,10 +4,9 @@ import { renderJob } from "./components/report.js";
 
 const $ = (id) => document.getElementById(id);
 const POLL_MS = 3000;
-const DEFAULT_URL = "https://api.y2ksaas.com";
-const STORE = { url: "stockapi.url" };
+const API_URL = "https://api.y2ksaas.com";
 
-const api = createApi(() => ({ url: $("apiUrl").value, key: $("apiKey").value }));
+const api = createApi(() => ({ url: API_URL, key: $("apiKey").value }));
 let symbols = new Set();
 let connected = false;
 
@@ -27,25 +26,12 @@ function updateButtons() {
 }
 
 async function connect() {
-  const rawUrl = $("apiUrl").value.trim();
-  let url;
-  try {
-    url = new URL(rawUrl);
-  } catch {
+  if (!$("apiKey").value.trim()) {
     $("settings").open = true;
-    hint("runHint", "Enter a valid HTTPS API URL.", "bad");
+    hint("runHint", "Enter the API key.", "bad");
     return;
   }
 
-  if (location.protocol === "https:" && url.protocol !== "https:") {
-    localStorage.removeItem(STORE.url);
-    $("apiUrl").value = "";
-    $("settings").open = true;
-    hint("runHint", "A GitHub Pages site requires an HTTPS API URL.", "bad");
-    return;
-  }
-
-  localStorage.setItem(STORE.url, url.toString().replace(/\/+$/, ""));
   setConn("", "connecting...");
   try {
     const list = await api("/symbols");
@@ -134,11 +120,4 @@ $("add").addEventListener("click", addStock);
 $("connect").addEventListener("click", connect);
 $("apiKey").addEventListener("keydown", (event) => { if (event.key === "Enter") connect(); });
 
-const storedUrl = localStorage.getItem(STORE.url) || DEFAULT_URL;
-if (location.protocol === "https:" && /^http:/i.test(storedUrl)) {
-  localStorage.removeItem(STORE.url);
-  $("apiUrl").value = "";
-} else {
-  $("apiUrl").value = storedUrl;
-}
 $("settings").open = true;

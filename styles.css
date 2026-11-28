@@ -23,6 +23,7 @@ main { max-width: 1120px; margin: 1.25rem auto; padding: 0 1rem; display: grid; 
 .row.spaced { margin-top: 0.9rem; }
 .field { display: flex; flex-direction: column; gap: 0.3rem; flex: 1 1 14rem; }
 .field.narrow { flex: 0 1 14rem; }
+.key-field { max-width: 32rem; }
 .field label { font-size: 0.8rem; color: var(--muted); }
 input, select { font: inherit; padding: 0.5rem 0.6rem; border: 1px solid #cfd6de; border-radius: 6px; background: #fff; }
 button { font: inherit; padding: 0.55rem 1.1rem; border: 0; border-radius: 6px; background: var(--run); color: #fff; cursor: pointer; }
