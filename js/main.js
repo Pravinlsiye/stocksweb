@@ -12,7 +12,7 @@ let connected = false;
 
 function setConn(state, text) {
   $("conn").className = state;
-  $("conn").textContent = text;
+  $("connText").textContent = text;
 }
 
 function hint(id, text, kind = "") {
@@ -23,30 +23,47 @@ function hint(id, text, kind = "") {
 function updateButtons() {
   $("run").disabled = !connected;
   $("add").disabled = !connected;
+  $("refresh").disabled = !connected;
 }
 
 async function connect() {
   if (!$("apiKey").value.trim()) {
-    $("settings").open = true;
-    hint("runHint", "Enter the API key.", "bad");
+    hint("settingsHint", "Enter the API key.", "bad");
     return;
   }
 
   setConn("", "connecting...");
+  hint("settingsHint", "Checking the API endpoint...");
   try {
     const list = await api("/symbols");
     symbols = new Set(list);
     $("symbolList").replaceChildren(...list.map((s) => new Option(s)));
     connected = true;
     setConn("ok", `connected · ${list.length} stocks`);
-    $("settings").open = false;
+    $("symbolCount").textContent = `${list.length} symbols`;
+    hint("settingsHint", "Connected.", "ok");
     hint("runHint", "");
+    $("settingsDialog").close();
   } catch (error) {
     connected = false;
     setConn("bad", "not connected");
-    $("settings").open = true;
-    hint("runHint", `Could not connect: ${error.message}`, "bad");
+    $("symbolCount").textContent = "0 symbols";
+    hint("settingsHint", `Could not connect: ${error.message}`, "bad");
   }
+  updateButtons();
+}
+
+function disconnect() {
+  $("apiKey").value = "";
+  $("apiKey").type = "password";
+  $("showKey").textContent = "Show";
+  symbols = new Set();
+  connected = false;
+  $("symbolList").replaceChildren();
+  $("symbolCount").textContent = "0 symbols";
+  setConn("bad", "Disconnected");
+  hint("settingsHint", "Disconnected.");
+  hint("runHint", "Connect in Settings to run analysis.", "bad");
   updateButtons();
 }
 
@@ -114,12 +131,51 @@ async function addStock() {
   }
 }
 
+async function refreshMarketData() {
+  $("refresh").disabled = true;
+  hint("runHint", "Starting market data refresh...");
+  try {
+    const accepted = await api("/refresh", { method: "POST" });
+    const job = await waitForJob(accepted.id, Date.now());
+    if (job.status === "succeeded") {
+      const result = job.results?.[0]?.data;
+      const updated = result?.updated?.length ?? 0;
+      hint("runHint", `Refresh complete · ${updated} symbols updated.`, "ok");
+    } else {
+      hint("runHint", `Refresh failed: ${job.error || "Unknown error"}`, "bad");
+    }
+  } catch (error) {
+    hint("runHint", `Refresh failed: ${error.message}`, "bad");
+  } finally {
+    updateButtons();
+  }
+}
+
 $("run").addEventListener("click", runAnalysis);
 $("symbol").addEventListener("keydown", (event) => { if (event.key === "Enter" && connected) runAnalysis(); });
-$("add").addEventListener("click", addStock);
+$("addForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  addStock();
+});
+$("refresh").addEventListener("click", refreshMarketData);
 $("connectionForm").addEventListener("submit", (event) => {
   event.preventDefault();
   connect();
 });
+$("settingsButton").addEventListener("click", () => $("settingsDialog").showModal());
+$("closeSettings").addEventListener("click", () => $("settingsDialog").close());
+$("disconnect").addEventListener("click", disconnect);
+$("showKey").addEventListener("click", () => {
+  const showing = $("apiKey").type === "text";
+  $("apiKey").type = showing ? "password" : "text";
+  $("showKey").textContent = showing ? "Show" : "Hide";
+  $("showKey").setAttribute("aria-label", showing ? "Show API key" : "Hide API key");
+});
 
-$("settings").open = true;
+$("settingsDialog").addEventListener("click", (event) => {
+  if (event.target === $("settingsDialog")) $("settingsDialog").close();
+});
+
+setConn("", "Offline");
+hint("runHint", "Connect in Settings to run analysis.", "bad");
+$("settingsDialog").showModal();
