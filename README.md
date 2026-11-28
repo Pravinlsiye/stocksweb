@@ -2,6 +2,9 @@
 
 Static web interface for the StocksAOI API.
 
+The deployed site is available at
+https://pravinlsiye.github.io/stocksweb/.
+
 ## Run locally
 
 Serve this folder with any static server, for example:
