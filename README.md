@@ -14,7 +14,4 @@ python -m http.server 8080
 ```
 
 Open `http://localhost:8080`, then enter the API URL and API key in the
-Connection panel.
-
-The browser stores the API URL and key in local storage. Never commit a key
-to this repository.
+Connection panel. The API key is kept only in memory and is not persisted.

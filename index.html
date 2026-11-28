@@ -17,11 +17,11 @@
     <section class="card">
       <details class="settings" id="settings">
         <summary>Connection</summary>
-        <p class="hint">Some networks block port 8000. If so, open a tunnel first and use <code>http://127.0.0.1:8000</code>: <code>ssh -i %USERPROFILE%\.ssh\oci_micro -N -L 8000:127.0.0.1:8000 ubuntu@129.225.79.63</code></p>
+        <p class="hint">Enter the API base URL and API key supplied by the administrator.</p>
         <div class="row spaced">
           <div class="field">
             <label for="apiUrl">API URL</label>
-            <input id="apiUrl" placeholder="http://129.225.79.63:8000">
+            <input id="apiUrl" placeholder="https://api.example.com" autocomplete="url">
           </div>
           <div class="field">
             <label for="apiKey">API key</label>

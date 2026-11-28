@@ -4,8 +4,8 @@ import { renderJob } from "./components/report.js";
 
 const $ = (id) => document.getElementById(id);
 const POLL_MS = 3000;
-const DEFAULT_URL = "http://129.225.79.63:8000";
-const STORE = { url: "stockapi.url", key: "stockapi.key" };
+const DEFAULT_URL = "";
+const STORE = { url: "stockapi.url" };
 
 const api = createApi(() => ({ url: $("apiUrl").value, key: $("apiKey").value }));
 let symbols = new Set();
@@ -28,7 +28,6 @@ function updateButtons() {
 
 async function connect() {
   localStorage.setItem(STORE.url, $("apiUrl").value.trim());
-  localStorage.setItem(STORE.key, $("apiKey").value);
   setConn("", "connecting...");
   try {
     const list = await api("/symbols");
@@ -118,6 +117,4 @@ $("connect").addEventListener("click", connect);
 $("apiKey").addEventListener("keydown", (event) => { if (event.key === "Enter") connect(); });
 
 $("apiUrl").value = localStorage.getItem(STORE.url) || DEFAULT_URL;
-$("apiKey").value = localStorage.getItem(STORE.key) || "";
-if ($("apiKey").value) connect();
-else $("settings").open = true;
+$("settings").open = true;
