@@ -9,6 +9,22 @@ const POLL_MS = 3000;
 const STOCKS_KEY_STORAGE = "stocksapi.key";
 const GEMINI_KEY_STORAGE = "gemini.key";
 const GEMINI_MODEL_STORAGE = "gemini.model";
+const PROMPT_SUFFIX_STORAGE = "agent.promptSuffix";
+
+export const DEFAULT_AGENT_PROMPT_SUFFIX = [
+  "Act as a strict educational market-analysis reviewer.",
+  "Verify the supplied prediction against current market news and the latest available evidence.",
+  "Use only reliable recent sources. If evidence is unavailable or conflicting, say so clearly.",
+  "Do not invent prices, data, filings, catalysts, news, or certainty.",
+  "Keep the complete answer under 120 words.",
+  "",
+  "Return exactly these three numbered items:",
+  "1. TRADE: Answer TRADE or NO TRADE. Add the strongest 1-2 reasons. Include key trigger levels only if needed.",
+  "2. PREDICTION CHECK: Answer CORRECT, PARTLY CORRECT, WRONG, or UNVERIFIED. Compare the prediction with current market news and explain whether it is aligned.",
+  "3. CRITIQUE: Give only the most important mistake or missing point in the analysis, or answer NONE.",
+  "",
+  "Be direct and concise. No bullets inside these items. No extra sections, disclaimers, or long explanations.",
+].join("\n");
 
 function readStoredValue(key) {
   try {
@@ -61,6 +77,9 @@ export function createStocksState() {
   const [geminiStatusTone, setGeminiStatusTone] = createSignal("");
   const [geminiAnswer, setGeminiAnswer] = createSignal("");
   const [geminiSources, setGeminiSources] = createSignal([]);
+  const [promptSuffix, setPromptSuffixSignal] = createSignal(
+    readStoredValue(PROMPT_SUFFIX_STORAGE) || DEFAULT_AGENT_PROMPT_SUFFIX,
+  );
 
   function setKey(value) {
     setKeySignal(value);
@@ -75,6 +94,19 @@ export function createStocksState() {
   function setGeminiModel(value) {
     setGeminiModelSignal(value);
     writeStoredValue(GEMINI_MODEL_STORAGE, value);
+  }
+
+  function setPromptSuffix(value) {
+    const normalized = value.trim();
+    if (!normalized) return false;
+    setPromptSuffixSignal(normalized);
+    writeStoredValue(PROMPT_SUFFIX_STORAGE, normalized);
+    return true;
+  }
+
+  function resetPromptSuffix() {
+    setPromptSuffixSignal(DEFAULT_AGENT_PROMPT_SUFFIX);
+    writeStoredValue(PROMPT_SUFFIX_STORAGE, DEFAULT_AGENT_PROMPT_SUFFIX);
   }
 
   async function connect(event) {
@@ -377,6 +409,7 @@ export function createStocksState() {
     geminiKey, setGeminiKey, showGeminiKey, setShowGeminiKey,
     geminiModels, geminiModel, setGeminiModel, geminiModelsLoading,
     geminiGenerating, geminiStatus, geminiStatusTone, geminiAnswer, geminiSources,
+    promptSuffix, setPromptSuffix, resetPromptSuffix,
     connect, disconnect, refreshJobs, openJob, runAnalysis, addStock,
     refreshMarketData, openActivityPlaceholder: true,
     loadGeminiModels, runGeminiPrompt,

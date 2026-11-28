@@ -605,6 +605,7 @@ select:focus {
 
 .settings-sheet {
   min-height: 100%;
+  max-height: calc(100dvh - 32px);
   display: grid;
   grid-template-rows: auto 1fr auto;
   background: var(--panel);
@@ -647,6 +648,42 @@ select:focus {
   align-content: start;
   gap: 18px;
   padding: 20px;
+  overflow-y: auto;
+}
+
+.prompt-suffix-field {
+  padding-top: 4px;
+}
+
+.prompt-suffix {
+  width: 100%;
+  min-height: 180px;
+  resize: vertical;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--ink);
+  background: var(--panel);
+  font: 12px/1.5 "Cascadia Mono", Consolas, monospace;
+  outline: none;
+}
+
+.prompt-suffix:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px oklch(52% 0.12 155 / 12%);
+}
+
+.prompt-suffix-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.prompt-save-button {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 12px;
 }
 
 .endpoint-row {
@@ -793,6 +830,14 @@ code {
   height: 36px;
   min-width: 220px;
   font-size: 12px;
+}
+
+.ai-model-description {
+  max-width: 620px;
+  margin: 7px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
 }
 
 .ai-refresh-button {

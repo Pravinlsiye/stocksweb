@@ -1,12 +1,34 @@
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
+import { DEFAULT_AGENT_PROMPT_SUFFIX } from "../state/createStocksState";
 
 export default function SettingsDialog(props) {
   const state = props.state;
   let dialog;
+  const [suffixDraft, setSuffixDraft] = createSignal(state.promptSuffix());
+  const [suffixStatus, setSuffixStatus] = createSignal("");
+  const [suffixStatusTone, setSuffixStatusTone] = createSignal("");
 
   async function connect(event) {
     const connected = await state.connect(event);
     if (connected) dialog.close();
+  }
+
+  function savePromptSuffix() {
+    if (!suffixDraft().trim()) {
+      setSuffixStatus("Enter prompt instructions.");
+      setSuffixStatusTone("bad");
+      return;
+    }
+    state.setPromptSuffix(suffixDraft());
+    setSuffixStatus("Prompt saved.");
+    setSuffixStatusTone("ok");
+  }
+
+  function resetPromptSuffix() {
+    setSuffixDraft(DEFAULT_AGENT_PROMPT_SUFFIX);
+    state.resetPromptSuffix();
+    setSuffixStatus("Default prompt restored.");
+    setSuffixStatusTone("ok");
   }
 
   return (
@@ -74,6 +96,26 @@ export default function SettingsDialog(props) {
             {state.geminiModelsLoading() ? "Loading..." : "Load available models"}
           </button>
           <p class="key-note">Gemini is optional. Its key and selected model are stored in local storage on this browser.</p>
+          <div class="field prompt-suffix-field">
+            <label for="promptSuffix">Agent prompt suffix</label>
+            <textarea
+              id="promptSuffix"
+              class="prompt-suffix"
+              rows="10"
+              value={suffixDraft()}
+              onInput={(event) => setSuffixDraft(event.currentTarget.value)}
+              placeholder="Enter instructions appended to every agent prompt"
+            />
+            <div class="prompt-suffix-actions">
+              <button class="button text-button" type="button" onClick={resetPromptSuffix}>
+                Reset default
+              </button>
+              <button class="button secondary-button prompt-save-button" type="button" onClick={savePromptSuffix}>
+                Save prompt
+              </button>
+            </div>
+            <div class={`hint ${suffixStatusTone()}`}>{suffixStatus()}</div>
+          </div>
           <div class={`settings-feedback hint ${state.settingsHintTone()}`}>{state.settingsHint()}</div>
           <Show when={state.geminiStatus()}>
             <div class={`settings-feedback hint ${state.geminiStatusTone()}`}>{state.geminiStatus()}</div>

@@ -23,6 +23,11 @@ To use the live Gemini agent panel, enter a Google AI Studio API key in
 Settings and select **Load available models**. Gemini keys are also kept only
 in browser local storage and Gemini is not required to copy or edit the prompt.
 
+The Agent prompt suffix can be edited in Settings. The concise three-point
+format is the default, and custom text is saved in browser local storage.
+Gemini model options include short API descriptions when descriptions are
+available from Google.
+
 ## SolidJS structure
 
 - `src/App.jsx`: application shell

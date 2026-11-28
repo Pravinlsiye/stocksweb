@@ -11,25 +11,15 @@ export default function AgentPromptPanel(props) {
   const [editablePrompt, setEditablePrompt] = createSignal("");
 
   const prompt = createMemo(() => [
-    "Act as a strict educational market-analysis reviewer.",
-    "Verify the supplied prediction against current market news and the latest available evidence.",
-    "Use only reliable recent sources. If evidence is unavailable or conflicting, say so clearly.",
-    "Do not invent prices, data, filings, catalysts, news, or certainty.",
-    "Keep the complete answer under 120 words.",
-    "",
-    "Return exactly these three numbered items:",
-    "1. TRADE: Answer TRADE or NO TRADE. Add the strongest 1-2 reasons. Include key trigger levels only if needed.",
-    "2. PREDICTION CHECK: Answer CORRECT, PARTLY CORRECT, WRONG, or UNVERIFIED. Compare the prediction with current market news and explain whether it is aligned.",
-    "3. CRITIQUE: Give only the most important mistake or missing point in the analysis, or answer NONE.",
-    "",
-    "Be direct and concise. No bullets inside these items. No extra sections, disclaimers, or long explanations.",
-    "",
     "Stock-analysis response:",
     jsonForPrompt({
       symbol: state.symbol(),
       analysis_type: state.analysisType(),
       results: state.jobResults(),
     }),
+    "",
+    "Prompt instructions:",
+    state.promptSuffix(),
   ].join("\n"));
 
   createEffect(() => {
@@ -62,6 +52,18 @@ export default function AgentPromptPanel(props) {
     }
   }
 
+  const selectedGeminiModel = createMemo(() =>
+    state.geminiModels().find((model) => model.id === state.geminiModel()),
+  );
+
+  function shortModelDescription(model) {
+    if (!model?.description) return "";
+    const words = model.description.replace(/\s+/g, " ").trim().split(" ");
+    return words.length <= 14
+      ? words.join(" ")
+      : `${words.slice(0, 14).join(" ")}...`;
+  }
+
   return (
     <section class="ai-panel agent-prompt-panel" aria-labelledby="agentPromptTitle">
       <div class="section-heading compact">
@@ -86,11 +88,16 @@ export default function AgentPromptPanel(props) {
             <For each={state.geminiModels()}>
               {(model) => (
                 <option value={model.id} title={model.description}>
-                  {model.displayName} · {model.id}
+                  {model.displayName} · {model.id} — {shortModelDescription(model)}
                 </option>
               )}
             </For>
           </select>
+          <Show when={selectedGeminiModel()?.description}>
+            <p class="ai-model-description">
+              {shortModelDescription(selectedGeminiModel())}
+            </p>
+          </Show>
         </div>
         <button
           class="button secondary-button ai-refresh-button"
