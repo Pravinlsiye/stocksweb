@@ -4,7 +4,7 @@ import { renderJob } from "./components/report.js";
 
 const $ = (id) => document.getElementById(id);
 const POLL_MS = 3000;
-const DEFAULT_URL = "";
+const DEFAULT_URL = "https://api.y2ksaas.com";
 const STORE = { url: "stockapi.url" };
 
 const api = createApi(() => ({ url: $("apiUrl").value, key: $("apiKey").value }));
