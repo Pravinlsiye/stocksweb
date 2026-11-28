@@ -4,7 +4,7 @@ import { renderJob } from "./components/report.js";
 
 const $ = (id) => document.getElementById(id);
 const POLL_MS = 3000;
-const DEFAULT_URL = location.protocol.startsWith("http") ? location.origin : "http://129.225.79.63:8000";
+const DEFAULT_URL = "http://129.225.79.63:8000";
 const STORE = { url: "stockapi.url", key: "stockapi.key" };
 
 const api = createApi(() => ({ url: $("apiUrl").value, key: $("apiKey").value }));
