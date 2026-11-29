@@ -68,12 +68,6 @@ export default function AgentPromptPanel(props) {
     }
   }
 
-  function shortModelDescription(model) {
-    if (!model?.description) return "";
-    const words = model.description.replace(/\s+/g, " ").trim().split(" ");
-    return words.length <= 14 ? words.join(" ") : `${words.slice(0, 14).join(" ")}...`;
-  }
-
   function formatChatTime(value) {
     if (!value) return "";
     const date = new Date(value);
@@ -105,17 +99,20 @@ export default function AgentPromptPanel(props) {
 
       <div class="ai-toolbar">
         <div class="usage-grid compact" aria-label="Gemini token usage">
-          <div class="usage-card">
+          <div class="usage-card" title={`${formatTokens(state.geminiUsage().promptTokens)} input and ${formatTokens(state.geminiUsage().responseTokens)} output tokens in the last response`}>
             <span>Last request</span>
             <strong>{formatTokens(state.geminiUsage().totalTokens)}</strong>
+            <small>{formatTokens(state.geminiUsage().promptTokens)} in · {formatTokens(state.geminiUsage().responseTokens)} out</small>
           </div>
-          <div class="usage-card">
+          <div class="usage-card" title={`${state.geminiSessionUsage().requests} Gemini request${state.geminiSessionUsage().requests === 1 ? "" : "s"} in this browser session`}>
             <span>Session used</span>
             <strong>{formatTokens(state.geminiSessionUsage().totalTokens)}</strong>
+            <small>{state.geminiSessionUsage().requests} request{state.geminiSessionUsage().requests === 1 ? "" : "s"}</small>
           </div>
-          <div class="usage-card">
+          <div class="usage-card" title={inputLimit() ? `Estimated from the selected model input limit of ${formatTokens(inputLimit())} tokens` : "The selected model did not expose an input limit"}>
             <span>Context left</span>
             <strong>{contextRemaining() === null ? "Unknown" : formatTokens(contextRemaining())}</strong>
+            <small>{inputLimit() ? `of ${formatTokens(inputLimit())}` : "limit unavailable"}</small>
           </div>
         </div>
       </div>
