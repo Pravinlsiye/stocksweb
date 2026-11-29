@@ -1,46 +1,3 @@
-const DEFAULT_STOCKS_API_URL = "https://api.y2ksaas.com";
-const STOCKS_ENDPOINT_STORAGE = "stocksapi.endpoint";
-
-export function getStocksApiBaseUrl() {
-  try {
-    const stored = globalThis.localStorage?.getItem(STOCKS_ENDPOINT_STORAGE);
-    if (stored?.trim()) return stored.trim().replace(/\/+$/, "");
-  } catch {
-    // Storage may be unavailable in private or restricted browser contexts.
-  }
-  return (import.meta.env?.VITE_STOCKS_API_URL || DEFAULT_STOCKS_API_URL).replace(/\/+$/, "");
-}
-
-export async function apiRequest(key, path, options = {}) {
-  const response = await fetch(`${getStocksApiBaseUrl()}${path}`, {
-    cache: "no-store",
-    ...options,
-    headers: {
-      "X-API-Key": key,
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    },
-  });
-
-  const text = await response.text();
-  let body = null;
-  try {
-    body = text ? JSON.parse(text) : null;
-  } catch {
-    body = null;
-  }
-
-  if (!response.ok) {
-    const detail = body?.detail
-      ? (typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail))
-      : text;
-    const error = new Error(detail || `HTTP ${response.status}`);
-    error.status = response.status;
-    throw error;
-  }
-  return body;
-}
-
 async function geminiRequest(key, path, options = {}) {
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta${path}`, {
     ...options,
@@ -310,7 +267,6 @@ async function probeGeminiModel(key, modelId, requestFn = geminiRequest) {
     if (isGeminiModelUnavailableError(error)) {
       return { id: modelId, supported: false, reason: error.message };
     }
-    // Transient throttling (429 with non-zero quota) or 5xx keeps the model selectable.
     return { id: modelId, supported: true, transientError: error.message };
   }
 }

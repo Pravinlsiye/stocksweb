@@ -9,7 +9,7 @@ import {
   isGeminiModelUnavailableError,
   listGeminiModels,
   markGeminiModelUnavailable,
-} from "../src/api.js";
+} from "../src/api/geminiClient.js";
 
 function createMemoryStorage() {
   const store = new Map();

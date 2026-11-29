@@ -35,7 +35,8 @@ available from Google.
 - `src/components/AgentPromptPanel.jsx`: Gemini model selection, editable stock prompt, and AI response panel
 - `src/components/`: independent UI panels and dialogs
 - `src/components/JobReports.jsx`: stock report rendering
-- `src/api.js`: Stocks API request handling
+- `src/api/stocksClient.js`: Stocks API request handling
+- `src/api/geminiClient.js`: Gemini REST client
 
 GitHub Pages is HTTPS-only. The API URL must also use HTTPS; browser mixed
 content requests from HTTP APIs are blocked.

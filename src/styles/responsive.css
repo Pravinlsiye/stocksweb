@@ -1,0 +1,215 @@
+/* Gate all hover visuals to fine-pointer devices (prevents sticky tap hover on mobile) */
+@media (hover: hover) and (pointer: fine) {
+  .icon-button:hover:not(:disabled) {
+    background: oklch(34% 0.04 160);
+  }
+
+  .primary-button:hover:not(:disabled) {
+    background: oklch(37% 0.125 160);
+  }
+
+  :root[data-theme="dark"] .primary-button:hover:not(:disabled) {
+    background: oklch(75% 0.135 158);
+  }
+
+  .secondary-button:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .symbol-chip:hover:not(:disabled) {
+    border-color: var(--accent);
+    color: var(--ink);
+  }
+
+  .job-row:hover {
+    background: var(--surface-2);
+  }
+
+  .job-remove-button:hover {
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+
+  .close-button:hover,
+  .show-key-button:hover {
+    background: var(--line);
+    color: var(--ink);
+  }
+
+  .chat-history-item:hover {
+    background: var(--surface-1);
+  }
+
+  .chat-message-copy:hover,
+  .chat-message-delete:hover,
+  .chat-mini-action:hover:not(:disabled) {
+    color: var(--ink);
+    border-color: var(--accent);
+  }
+}
+
+@media (max-width: 900px) {
+  .workspace {
+    width: min(100% - 24px, 1200px);
+  }
+
+  .workspace-grid,
+  .report-columns.two-col,
+  .report-columns.three-col {
+    grid-template-columns: 1fr;
+  }
+
+  .analysis-controls {
+    grid-template-columns: 1fr 180px;
+  }
+
+  .run-button {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 600px) {
+  .app-header {
+    height: 58px;
+    padding: 0 14px;
+  }
+
+  .brand-subtitle,
+  .connection-status {
+    display: none;
+  }
+
+  .workspace {
+    padding-top: 20px;
+  }
+
+  .workspace-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .workspace-actions {
+    width: 100%;
+  }
+
+  .workspace-actions .button {
+    flex: 1 1 auto;
+  }
+
+  .analysis-controls,
+  .usage-strip,
+  .skeleton-columns {
+    grid-template-columns: 1fr;
+  }
+
+  .field.narrow,
+  .run-button {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .decision-strip,
+  .pattern-next {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .position-form {
+    grid-template-columns: 1fr;
+  }
+
+  .monitor-stale-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .monitor-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .monitor-event-item {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+
+  .monitor-event-msg {
+    grid-column: 1 / -1;
+  }
+
+  .report-head,
+  .verdict,
+  .ai-panel-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .verdict-end {
+    text-align: left;
+  }
+
+  .chat-shell {
+    height: clamp(480px, 76dvh, 660px);
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .chat-history {
+    max-height: 128px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .chat-history-list {
+    display: flex;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .chat-history-item {
+    min-width: 148px;
+    border-right: 1px solid var(--line);
+    border-bottom: 0;
+  }
+
+  .chat-message {
+    max-width: 92%;
+  }
+
+  .job-row {
+    grid-template-columns: 92px minmax(90px, 1fr);
+  }
+
+  .job-time {
+    display: none;
+  }
+
+  .settings-dialog,
+  .activity-dialog {
+    width: calc(100% - 16px);
+    max-height: calc(100dvh - 16px);
+    margin: 8px;
+  }
+}
+
+/* Gentle reduced-motion: keep subtle color/opacity transitions, remove spatial motion */
+@media (prefers-reduced-motion: reduce) {
+  .activity-dialog[open],
+  .settings-dialog[open] {
+    animation: none;
+  }
+
+  .skeleton-bar {
+    animation: none;
+    opacity: 0.7;
+  }
+
+  .icon-button:active:not(:disabled),
+  .button:active:not(:disabled),
+  .symbol-chip:active:not(:disabled),
+  .show-key-button:active:not(:disabled),
+  .close-button:active:not(:disabled),
+  .chat-mini-action:active:not(:disabled) {
+    transform: none;
+  }
+}

@@ -1,5 +1,5 @@
 import { createSignal, Show } from "solid-js";
-import { DEFAULT_AGENT_PROMPT_SUFFIX } from "../state/createStocksState";
+import { DEFAULT_AGENT_PROMPT_SUFFIX } from "../state/storage.js";
 
 export default function SettingsDialog(props) {
   const state = props.state;
