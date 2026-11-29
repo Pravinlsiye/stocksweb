@@ -9,6 +9,7 @@ export default function AgentPromptPanel(props) {
   const [copyStatus, setCopyStatus] = createSignal("");
   const [answerCopyStatus, setAnswerCopyStatus] = createSignal("");
   const [editablePrompt, setEditablePrompt] = createSignal("");
+  let chatMessagesElement;
 
   const prompt = createMemo(() => [
     "Stock-analysis response:",
@@ -24,21 +25,19 @@ export default function AgentPromptPanel(props) {
 
   createEffect(() => setEditablePrompt(prompt()));
 
+  createEffect(() => {
+    const messages = state.activeChat()?.messages || [];
+    if (!messages.length || !chatMessagesElement) return;
+    window.requestAnimationFrame(() => {
+      chatMessagesElement.scrollTop = chatMessagesElement.scrollHeight;
+    });
+  });
+
   onMount(() => {
     if (state.geminiKey().trim() && state.geminiModels().length === 0) {
       state.loadGeminiModels();
     }
   });
-
-  async function copyText(text, statusSetter) {
-    try {
-      await navigator.clipboard.writeText(text);
-      statusSetter("Copied");
-      window.setTimeout(() => statusSetter(""), 1800);
-    } catch {
-      statusSetter("Copy failed");
-    }
-  }
 
   const selectedGeminiModel = createMemo(() =>
     state.geminiModels().find((model) => model.id === state.geminiModel()),
@@ -67,14 +66,6 @@ export default function AgentPromptPanel(props) {
     } catch {
       statusSetter("Copy failed");
     }
-  }
-
-  function formatChatTime(value) {
-    if (!value) return "";
-    const date = new Date(value);
-    return Number.isNaN(date.getTime())
-      ? ""
-      : date.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   }
 
   function shortModelDescription(model) {
@@ -130,45 +121,46 @@ export default function AgentPromptPanel(props) {
             </For>
           </select>
         </div>
-        <div class="usage-grid" aria-label="Gemini token usage">
-          <div class="usage-card">
-            <span>Last request</span>
-            <strong>{formatTokens(state.geminiUsage().totalTokens)}</strong>
-            <small>{formatTokens(state.geminiUsage().promptTokens)} in · {formatTokens(state.geminiUsage().responseTokens)} out</small>
+        <div class="ai-control-stack">
+          <div class="usage-grid" aria-label="Gemini token usage">
+            <div class="usage-card">
+              <span>Last request</span>
+              <strong>{formatTokens(state.geminiUsage().totalTokens)}</strong>
+              <small>{formatTokens(state.geminiUsage().promptTokens)} in · {formatTokens(state.geminiUsage().responseTokens)} out</small>
+            </div>
+            <div class="usage-card">
+              <span>Session used</span>
+              <strong>{formatTokens(state.geminiSessionUsage().totalTokens)}</strong>
+              <small>{state.geminiSessionUsage().requests} request{state.geminiSessionUsage().requests === 1 ? "" : "s"}</small>
+            </div>
+            <div class="usage-card">
+              <span>Context remaining</span>
+              <strong>{contextRemaining() === null ? "Unknown" : formatTokens(contextRemaining())}</strong>
+              <small>{inputLimit() ? `of ${formatTokens(inputLimit())} input tokens` : "Model limit unavailable"}</small>
+            </div>
           </div>
-          <div class="usage-card">
-            <span>Session used</span>
-            <strong>{formatTokens(state.geminiSessionUsage().totalTokens)}</strong>
-            <small>{state.geminiSessionUsage().requests} request{state.geminiSessionUsage().requests === 1 ? "" : "s"}</small>
+          <div class="usage-actions ai-usage-actions">
+            <span class="key-note">
+              Token counts come from Gemini responses. Context remaining is an estimate.
+            </span>
+            <div class="usage-action-buttons">
+              <button
+                class="button text-button usage-reset"
+                type="button"
+                onClick={state.resetGeminiSessionUsage}
+              >
+                Reset usage
+              </button>
+              <button
+                class="button secondary-button ai-refresh-button"
+                type="button"
+                disabled={state.geminiModelsLoading() || !state.geminiKey().trim()}
+                onClick={state.loadGeminiModels}
+              >
+                {state.geminiModelsLoading() ? "Loading..." : "Refresh models"}
+              </button>
+            </div>
           </div>
-          <div class="usage-card">
-            <span>Context remaining</span>
-            <strong>{contextRemaining() === null ? "Unknown" : formatTokens(contextRemaining())}</strong>
-            <small>{inputLimit() ? `of ${formatTokens(inputLimit())} input tokens` : "Model limit unavailable"}</small>
-          </div>
-        </div>
-      </div>
-
-      <div class="usage-actions">
-        <span class="key-note">
-          Token counts come from Gemini responses. Context remaining is an estimate.
-        </span>
-        <div class="usage-action-buttons">
-          <button
-            class="button text-button usage-reset"
-            type="button"
-            onClick={state.resetGeminiSessionUsage}
-          >
-            Reset usage
-          </button>
-          <button
-            class="button secondary-button ai-refresh-button"
-            type="button"
-            disabled={state.geminiModelsLoading() || !state.geminiKey().trim()}
-            onClick={state.loadGeminiModels}
-          >
-            {state.geminiModelsLoading() ? "Loading..." : "Refresh models"}
-          </button>
         </div>
       </div>
 
@@ -208,6 +200,10 @@ export default function AgentPromptPanel(props) {
                   ? state.activeChat().title
                   : "New chat"}
               </strong>
+              <div class="chat-context-chips">
+                <span>{state.symbol() || "No stock"}</span>
+                <span>{state.analysisType() || "No analysis"}</span>
+              </div>
             </div>
             <Show when={state.activeChat()}>
               <button
@@ -220,7 +216,7 @@ export default function AgentPromptPanel(props) {
             </Show>
           </div>
 
-          <div class="chat-messages">
+          <div class="chat-messages" ref={chatMessagesElement}>
             <Show
               when={state.activeChat()?.messages.length}
               fallback={
