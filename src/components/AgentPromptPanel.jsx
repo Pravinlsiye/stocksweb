@@ -287,17 +287,6 @@ export default function AgentPromptPanel(props) {
         </div>
       </div>
 
-      <details class="prompt-details">
-        <summary>View or copy stock context prompt</summary>
-        <label class="agent-prompt-label" for="agentPrompt">Prompt context</label>
-        <textarea
-          id="agentPrompt"
-          class="agent-prompt"
-          rows="10"
-          value={editablePrompt()}
-          onInput={(event) => setEditablePrompt(event.currentTarget.value)}
-        />
-      </details>
     </section>
   );
 }
