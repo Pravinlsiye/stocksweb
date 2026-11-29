@@ -1,9 +1,15 @@
 import { createSignal } from "solid-js";
 import {
   apiRequest,
+  DEFAULT_GEMINI_MODEL,
+  extractGeminiAnswer,
+  extractGeminiSources,
   generateGeminiContent,
   getStocksApiBaseUrl,
+  isGeminiModelUnavailableError,
+  isSupportedGeminiModelId,
   listGeminiModels,
+  markGeminiModelUnavailable,
 } from "../api";
 
 const POLL_MS = 3000;
@@ -67,6 +73,17 @@ function writeChatHistory(chats) {
   }
 }
 
+function readInitialGeminiModel() {
+  const stored = readStoredValue(GEMINI_MODEL_STORAGE);
+  if (stored && isSupportedGeminiModelId(stored)) {
+    return stored;
+  }
+  if (stored) {
+    writeStoredValue(GEMINI_MODEL_STORAGE, DEFAULT_GEMINI_MODEL);
+  }
+  return DEFAULT_GEMINI_MODEL;
+}
+
 export function createStocksState() {
   const [key, setKeySignal] = createSignal(readStoredValue(STOCKS_KEY_STORAGE));
   const [endpoint, setEndpointSignal] = createSignal(
@@ -93,7 +110,7 @@ export function createStocksState() {
   const [showGeminiKey, setShowGeminiKey] = createSignal(false);
   const [geminiModels, setGeminiModels] = createSignal([]);
   const [geminiModel, setGeminiModelSignal] = createSignal(
-    readStoredValue(GEMINI_MODEL_STORAGE) || "gemini-flash-lite-latest",
+    readInitialGeminiModel(),
   );
   const [geminiModelsLoading, setGeminiModelsLoading] = createSignal(false);
   const [geminiGenerating, setGeminiGenerating] = createSignal(false);
@@ -271,7 +288,7 @@ export function createStocksState() {
     setGeminiKey("");
     setShowGeminiKey(false);
     setGeminiModels([]);
-    setGeminiModel("gemini-flash-lite-latest");
+    setGeminiModel(DEFAULT_GEMINI_MODEL);
     setGeminiAnswer("");
     setGeminiSources([]);
     setGeminiStatus("");
@@ -293,7 +310,13 @@ export function createStocksState() {
     });
   }
 
-  async function loadGeminiModels() {
+  async function loadGeminiModels(options = {}) {
+    const forceVerify = Boolean(
+      options
+      && typeof options === "object"
+      && !("currentTarget" in options)
+      && options.forceVerify,
+    );
     const normalizedKey = geminiKey().trim();
     if (!normalizedKey) {
       setGeminiStatus("Enter a Gemini API key.");
@@ -302,21 +325,37 @@ export function createStocksState() {
     }
 
     setGeminiModelsLoading(true);
-    setGeminiStatus("Loading available Gemini models...");
+    setGeminiStatus(
+      forceVerify
+        ? "Checking which Gemini models work with your key..."
+        : "Loading supported Gemini models...",
+    );
     setGeminiStatusTone("");
     try {
-      const models = await listGeminiModels(normalizedKey);
+      const models = await listGeminiModels(normalizedKey, {
+        verify: true,
+        forceVerify,
+      });
       setGeminiModels(models);
 
-      const availableIds = models.map((model) => model.id);
-      if (!availableIds.includes(geminiModel())) {
-        const preferred = availableIds.find((id) => id === "gemini-flash-lite-latest")
-          || availableIds.find((id) => id === "gemini-flash-latest")
-          || availableIds[0];
-        if (preferred) setGeminiModel(preferred);
+      if (!models.length) {
+        setGeminiStatus(
+          "No supported Gemini 3/4 chat models responded for this key. Check your AI Studio key or quota.",
+        );
+        setGeminiStatusTone("bad");
+        return false;
       }
 
-      setGeminiStatus(`Loaded ${models.length} Gemini model${models.length === 1 ? "" : "s"}.`);
+      const availableIds = models.map((model) => model.id);
+      let activeId = geminiModel();
+      if (!availableIds.includes(activeId)) {
+        activeId = availableIds[0];
+        setGeminiModel(activeId);
+      }
+
+      setGeminiStatus(
+        `Verified ${models.length} supported model${models.length === 1 ? "" : "s"} · ${activeId}`,
+      );
       setGeminiStatusTone("ok");
       return true;
     } catch (error) {
@@ -346,58 +385,70 @@ export function createStocksState() {
       setGeminiStatusTone("bad");
       return false;
     }
-    if (!geminiModel()) {
-      setGeminiStatus("Select a Gemini model.");
-      setGeminiStatusTone("bad");
-      return false;
+
+    let activeModel = geminiModel();
+    if (!activeModel || !isSupportedGeminiModelId(activeModel)) {
+      activeModel = geminiModels()[0]?.id || DEFAULT_GEMINI_MODEL;
+      setGeminiModel(activeModel);
     }
 
     setGeminiGenerating(true);
     setGeminiAnswer("");
     setGeminiSources([]);
-    setGeminiStatus(`Generating with ${geminiModel()}...`);
+    setGeminiStatus(`Generating with ${activeModel}...`);
     setGeminiStatusTone("");
     try {
-      const response = await generateGeminiContent(
-        normalizedKey,
-        geminiModel(),
-        prompt,
-        history,
-      );
-      const answer = (response.candidates || [])
-        .flatMap((candidate) =>
-          (candidate.content?.parts || [])
-            .map((part) => part.text || "")
-            .filter(Boolean),
-        )
-        .join("\n\n")
-        .trim();
+      let response;
+      try {
+        response = await generateGeminiContent(
+          normalizedKey,
+          activeModel,
+          prompt,
+          history,
+        );
+      } catch (firstError) {
+        if (!isGeminiModelUnavailableError(firstError)) {
+          throw firstError;
+        }
 
+        markGeminiModelUnavailable(normalizedKey, activeModel);
+        let remaining = geminiModels().filter((model) => model.id !== activeModel);
+        setGeminiModels(remaining);
+
+        if (!remaining.length) {
+          const verified = await listGeminiModels(normalizedKey, {
+            verify: true,
+            forceVerify: true,
+          });
+          remaining = verified.filter((model) => model.id !== activeModel);
+          setGeminiModels(remaining);
+        }
+
+        const fallbackModel = remaining[0]?.id;
+        if (!fallbackModel) {
+          throw firstError;
+        }
+
+        const unavailableModel = activeModel;
+        activeModel = fallbackModel;
+        setGeminiModel(activeModel);
+        setGeminiStatus(
+          `${unavailableModel} is unavailable for this key · retrying with ${activeModel}...`,
+        );
+        response = await generateGeminiContent(
+          normalizedKey,
+          activeModel,
+          prompt,
+          history,
+        );
+      }
+
+      const answer = extractGeminiAnswer(response);
       if (!answer) {
         throw new Error("The selected model returned no text.");
       }
 
-      const sources = [];
-      for (const candidate of response.candidates || []) {
-        for (const chunk of candidate.groundingMetadata?.groundingChunks || []) {
-          const web = chunk.web;
-          if (web?.uri && !sources.some((source) => source.uri === web.uri)) {
-            sources.push({
-              title: web.title || web.uri,
-              uri: web.uri,
-            });
-          }
-        }
-        for (const citation of candidate.citationMetadata?.citationSources || []) {
-          if (citation.uri && !sources.some((source) => source.uri === citation.uri)) {
-            sources.push({
-              title: citation.title || citation.uri,
-              uri: citation.uri,
-            });
-          }
-        }
-      }
-
+      const sources = extractGeminiSources(response);
       setGeminiAnswer(answer);
       setGeminiSources(sources);
 
@@ -421,7 +472,11 @@ export function createStocksState() {
         cachedTokens: current.cachedTokens + lastUsage.cachedTokens,
         totalTokens: current.totalTokens + lastUsage.totalTokens,
       }));
-      setGeminiStatus(`Response ready · ${geminiModel()}`);
+      setGeminiStatus(
+        response.groundingFallback
+          ? `Response ready · ${activeModel} (without live web search)`
+          : `Response ready · ${activeModel}`,
+      );
       setGeminiStatusTone("ok");
       return {
         answer,
@@ -474,6 +529,8 @@ export function createStocksState() {
       chat = activeChat();
     }
 
+    const snapshotsBeforeSend = chats();
+    const hasAssistantReply = chat.messages.some((item) => item.role === "assistant");
     const now = new Date().toISOString();
     const userMessage = {
       id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`,
@@ -497,12 +554,15 @@ export function createStocksState() {
       role: item.role,
       text: item.text,
     }));
-    const prompt = chat.messages.length === 0
+    const prompt = !hasAssistantReply
       ? `${buildStockPrompt()}\n\nUser question:\n${message}`
       : message;
 
     const result = await runGeminiPrompt(prompt, history);
-    if (!result) return false;
+    if (!result) {
+      persistChats(snapshotsBeforeSend);
+      return false;
+    }
 
     const assistantMessage = {
       id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`,

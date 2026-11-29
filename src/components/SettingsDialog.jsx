@@ -98,9 +98,9 @@ export default function SettingsDialog(props) {
             class="button secondary-button settings-model-button"
             type="button"
             disabled={state.geminiModelsLoading() || !state.geminiKey().trim()}
-            onClick={state.loadGeminiModels}
+            onClick={() => state.loadGeminiModels({ forceVerify: true })}
           >
-            {state.geminiModelsLoading() ? "Loading..." : "Load available models"}
+            {state.geminiModelsLoading() ? "Checking supported models..." : "Check supported models"}
           </button>
           <p class="key-note">Gemini is optional. Its key and selected model are stored in local storage on this browser.</p>
           <div class="field prompt-suffix-field">

@@ -237,17 +237,36 @@ export default function AgentPromptPanel(props) {
                 disabled={state.geminiModelsLoading() || state.geminiModels().length === 0}
                 onChange={(event) => state.setGeminiModel(event.currentTarget.value)}
               >
-                <For each={state.geminiModels()}>
-                  {(model) => <option value={model.id}>{model.displayName}</option>}
-                </For>
+                <Show
+                  when={state.geminiModels().length > 0}
+                  fallback={
+                    <option value="">
+                      {state.geminiModelsLoading()
+                        ? "Checking supported models..."
+                        : state.geminiKey().trim()
+                          ? "Click Refresh to check models"
+                          : "Add Gemini key in Settings"}
+                    </option>
+                  }
+                >
+                  <For each={state.geminiModels()}>
+                    {(model) => (
+                      <option value={model.id}>
+                        {model.displayName && model.displayName !== model.id
+                          ? `${model.displayName} (${model.id})`
+                          : model.id}
+                      </option>
+                    )}
+                  </For>
+                </Show>
               </select>
               <button
                 class="chat-mini-action"
                 type="button"
                 disabled={state.geminiModelsLoading() || !state.geminiKey().trim()}
-                onClick={state.loadGeminiModels}
+                onClick={() => state.loadGeminiModels({ forceVerify: true })}
               >
-                Refresh
+                {state.geminiModelsLoading() ? "Checking..." : "Refresh"}
               </button>
               <button
                 class="chat-mini-action"
