@@ -183,6 +183,8 @@ function IntradayReport(props) {
         <Metric label="Bias" value={d.bias || "–"} />
         <Metric label="Confidence" value={`${d.confidence_pct ?? 0}%`} />
         <Metric label="Call" value={call.direction || "–"} />
+        <Metric label="Setup" value={d.setup_quality || call.setup_quality || "–"} />
+        <Metric label="Risk" value={d.risk_level || call.risk_level || "–"} />
         <div class="verdict-end">
           <div class="verdict-date">{d.session_date || ""}</div>
           <div class="big">{num(q.ltp)}</div>
@@ -191,6 +193,37 @@ function IntradayReport(props) {
           </span>
         </div>
       </div>
+
+      <div class="decision-strip">
+        <div>
+          <span>Market</span>
+          <strong>{d.market_status || "–"}</strong>
+        </div>
+        <div>
+          <span>Data</span>
+          <strong class={d.data_freshness === "LIVE" ? "up" : d.data_freshness === "STALE" ? "down" : ""}>
+            {d.data_freshness || "–"}
+          </strong>
+        </div>
+        <div>
+          <span>Volume</span>
+          <strong class={q.volume_state === "STRONG" ? "up" : q.volume_state === "WEAK" ? "down" : ""}>
+            {q.volume_state || "–"}
+          </strong>
+        </div>
+        <div>
+          <span>Confidence</span>
+          <strong>{d.confidence_pct != null ? `${d.confidence_pct}%` : "–"}</strong>
+        </div>
+      </div>
+
+      <Show when={(d.warning_flags || []).length}>
+        <div class="warning-flags">
+          <For each={d.warning_flags}>
+            {(flag) => <span class="warning-chip">{flag.replaceAll("_", " ")}</span>}
+          </For>
+        </div>
+      </Show>
 
       <div class="grid">
         <Tile title="Trading call">
@@ -206,6 +239,13 @@ function IntradayReport(props) {
             <Kv rows={[
               ["Entry", `${num(call.entry_low)} – ${num(call.entry_high)}`],
               ["Stop loss", `${num(call.stop_loss)} · risk ${num(call.risk_pts)}`],
+              ["Entry distance", call.entry_distance_pts != null
+                ? `${num(call.entry_distance_pts)} pts (${isNum(call.entry_distance_pct) ? `${call.entry_distance_pct}%` : "–"})`
+                : "–"],
+              ["Stop distance", call.stop_distance_pts != null
+                ? `${num(call.stop_distance_pts)} pts (${isNum(call.stop_distance_pct) ? `${call.stop_distance_pct}%` : "–"})`
+                : "–"],
+              ["Risk level", call.risk_level || d.risk_level || "–"],
             ]} />
             <table>
               <thead>
@@ -263,7 +303,16 @@ function IntradayReport(props) {
             ["ATR (5m)", num(q.atr)],
             ["Volume", isNum(q.volume) ? q.volume.toLocaleString("en-IN") : "–"],
             ["Last bar vs avg", `${num(q.last_bar_volume, 0)} / ${num(q.avg_bar_volume, 0)} (${q.volume_state})`],
+            ["Market", d.market_status || "–"],
+            ["Data", d.data_freshness || "–"],
           ]} />
+          <Show when={(d.warning_flags || []).length}>
+            <div class="warning-flags">
+              <For each={d.warning_flags}>
+                {(flag) => <span class="warning-chip">{flag.replaceAll("_", " ")}</span>}
+              </For>
+            </div>
+          </Show>
         </Tile>
 
         <Tile title="Indicators">

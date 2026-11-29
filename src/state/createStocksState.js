@@ -2,11 +2,13 @@ import { createSignal } from "solid-js";
 import {
   apiRequest,
   generateGeminiContent,
+  getStocksApiBaseUrl,
   listGeminiModels,
 } from "../api";
 
 const POLL_MS = 3000;
 const STOCKS_KEY_STORAGE = "stocksapi.key";
+const STOCKS_ENDPOINT_STORAGE = "stocksapi.endpoint";
 const GEMINI_KEY_STORAGE = "gemini.key";
 const GEMINI_MODEL_STORAGE = "gemini.model";
 const PROMPT_SUFFIX_STORAGE = "agent.promptSuffix";
@@ -67,6 +69,9 @@ function writeChatHistory(chats) {
 
 export function createStocksState() {
   const [key, setKeySignal] = createSignal(readStoredValue(STOCKS_KEY_STORAGE));
+  const [endpoint, setEndpointSignal] = createSignal(
+    readStoredValue(STOCKS_ENDPOINT_STORAGE) || getStocksApiBaseUrl(),
+  );
   const [showKey, setShowKey] = createSignal(false);
   const [connected, setConnected] = createSignal(false);
   const [symbols, setSymbols] = createSignal([]);
@@ -123,6 +128,12 @@ export function createStocksState() {
   function setKey(value) {
     setKeySignal(value);
     writeStoredValue(STOCKS_KEY_STORAGE, value.trim());
+  }
+
+  function setEndpoint(value) {
+    const normalized = value.trim().replace(/\/+$/, "");
+    setEndpointSignal(normalized);
+    writeStoredValue(STOCKS_ENDPOINT_STORAGE, normalized);
   }
 
   function setGeminiKey(value) {
@@ -647,6 +658,7 @@ export function createStocksState() {
 
   return {
     key, setKey, showKey, setShowKey,
+    endpoint, setEndpoint,
     connected, symbols, symbol, setSymbol, analysisType, setAnalysisType,
     newSymbol, setNewSymbol, runStatus, runStatusTone, runHint, runHintTone,
     addHint, addHintTone, settingsHint, settingsHintTone,

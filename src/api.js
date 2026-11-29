@@ -1,5 +1,18 @@
+const DEFAULT_STOCKS_API_URL = "https://api.y2ksaas.com";
+const STOCKS_ENDPOINT_STORAGE = "stocksapi.endpoint";
+
+export function getStocksApiBaseUrl() {
+  try {
+    const stored = globalThis.localStorage?.getItem(STOCKS_ENDPOINT_STORAGE);
+    if (stored?.trim()) return stored.trim().replace(/\/+$/, "");
+  } catch {
+    // Storage may be unavailable in private or restricted browser contexts.
+  }
+  return (import.meta.env?.VITE_STOCKS_API_URL || DEFAULT_STOCKS_API_URL).replace(/\/+$/, "");
+}
+
 export async function apiRequest(key, path, options = {}) {
-  const response = await fetch(`https://api.y2ksaas.com${path}`, {
+  const response = await fetch(`${getStocksApiBaseUrl()}${path}`, {
     ...options,
     headers: {
       "X-API-Key": key,

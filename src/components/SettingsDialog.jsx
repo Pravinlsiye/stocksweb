@@ -50,9 +50,16 @@ export default function SettingsDialog(props) {
           </button>
         </div>
         <div class="settings-content">
-          <div class="endpoint-row">
-            <span>API endpoint</span>
-            <code>api.y2ksaas.com</code>
+          <div class="field endpoint-field">
+            <label for="apiEndpoint">API endpoint</label>
+            <input
+              id="apiEndpoint"
+              type="url"
+              value={state.endpoint()}
+              onInput={(event) => state.setEndpoint(event.currentTarget.value)}
+              autocomplete="url"
+              placeholder="https://api.example.com"
+            />
           </div>
           <div class="field">
             <label for="apiKey">Stocks API key</label>
