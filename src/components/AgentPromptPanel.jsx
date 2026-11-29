@@ -148,11 +148,6 @@ export default function AgentPromptPanel(props) {
                 : "Model limit unavailable"}
             </small>
           </div>
-          <div class="usage-card">
-            <span>Account quota</span>
-            <strong>Not exposed</strong>
-            <small>Check Google AI Studio for billing and daily limits</small>
-          </div>
         </div>
         <div class="usage-actions">
           <span class="key-note">
