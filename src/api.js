@@ -72,6 +72,12 @@ export async function listGeminiModels(key) {
       name: model.name,
       displayName: model.displayName || model.name.replace(/^models\//, ""),
       description: model.description || "",
+      inputTokenLimit: model.inputTokenLimit
+        ? Number(model.inputTokenLimit)
+        : null,
+      outputTokenLimit: model.outputTokenLimit
+        ? Number(model.outputTokenLimit)
+        : null,
     }))
     .sort((left, right) => left.id.localeCompare(right.id));
 }
@@ -90,6 +96,7 @@ export async function generateGeminiContent(key, model, prompt) {
         temperature: 0.1,
         maxOutputTokens: 220,
       },
+      tools: [{ google_search: {} }],
     }),
   });
 }

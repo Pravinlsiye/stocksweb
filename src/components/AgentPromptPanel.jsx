@@ -56,6 +56,24 @@ export default function AgentPromptPanel(props) {
     state.geminiModels().find((model) => model.id === state.geminiModel()),
   );
 
+  const estimatedPromptTokens = createMemo(() =>
+    Math.max(1, Math.ceil(editablePrompt().length / 4)),
+  );
+
+  const inputLimit = createMemo(() => selectedGeminiModel()?.inputTokenLimit || 0);
+  const outputLimit = createMemo(() => selectedGeminiModel()?.outputTokenLimit || 0);
+  const contextRemaining = createMemo(() => {
+    if (!inputLimit()) return null;
+    const actualPrompt = state.geminiUsage().promptTokens;
+    const consumed = actualPrompt || estimatedPromptTokens();
+    return Math.max(0, inputLimit() - consumed);
+  });
+
+  function formatTokens(value) {
+    if (!Number.isFinite(value)) return "–";
+    return value.toLocaleString("en-IN");
+  }
+
   function shortModelDescription(model) {
     if (!model?.description) return "";
     const words = model.description.replace(/\s+/g, " ").trim().split(" ");
@@ -99,6 +117,55 @@ export default function AgentPromptPanel(props) {
             </p>
           </Show>
         </div>
+
+        <div class="usage-grid" aria-label="Gemini token usage">
+          <div class="usage-card">
+            <span>Last request</span>
+            <strong>
+              {formatTokens(state.geminiUsage().totalTokens)}
+            </strong>
+            <small>
+              {formatTokens(state.geminiUsage().promptTokens)} in · {formatTokens(state.geminiUsage().responseTokens)} out
+            </small>
+          </div>
+          <div class="usage-card">
+            <span>Session used</span>
+            <strong>
+              {formatTokens(state.geminiSessionUsage().totalTokens)}
+            </strong>
+            <small>
+              {state.geminiSessionUsage().requests} request{state.geminiSessionUsage().requests === 1 ? "" : "s"}
+            </small>
+          </div>
+          <div class="usage-card">
+            <span>Context remaining</span>
+            <strong>
+              {contextRemaining() === null ? "Unknown" : formatTokens(contextRemaining())}
+            </strong>
+            <small>
+              {inputLimit()
+                ? `of ${formatTokens(inputLimit())} input tokens`
+                : "Model limit unavailable"}
+            </small>
+          </div>
+          <div class="usage-card">
+            <span>Account quota</span>
+            <strong>Not exposed</strong>
+            <small>Check Google AI Studio for billing and daily limits</small>
+          </div>
+        </div>
+        <div class="usage-actions">
+          <span class="key-note">
+            Token counts come from Gemini responses. "Context remaining" is an estimate based on the selected model input limit.
+          </span>
+          <button
+            class="button text-button usage-reset"
+            type="button"
+            onClick={state.resetGeminiSessionUsage}
+          >
+            Reset session usage
+          </button>
+        </div>
         <button
           class="button secondary-button ai-refresh-button"
           type="button"
@@ -130,10 +197,15 @@ export default function AgentPromptPanel(props) {
             state.geminiGenerating()
             || state.geminiModelsLoading()
             || !state.geminiKey().trim()
+            || !state.jobResults().length
           }
           onClick={() => state.runGeminiPrompt(editablePrompt())}
         >
-          {state.geminiGenerating() ? "Generating..." : "Ask Gemini"}
+          {state.geminiGenerating()
+            ? "Generating..."
+            : state.jobResults().length
+              ? "Ask Gemini"
+              : "Run analysis first"}
         </button>
       </div>
 

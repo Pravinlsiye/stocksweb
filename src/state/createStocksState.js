@@ -77,6 +77,21 @@ export function createStocksState() {
   const [geminiStatusTone, setGeminiStatusTone] = createSignal("");
   const [geminiAnswer, setGeminiAnswer] = createSignal("");
   const [geminiSources, setGeminiSources] = createSignal([]);
+  const [geminiUsage, setGeminiUsage] = createSignal({
+    promptTokens: 0,
+    responseTokens: 0,
+    thoughtTokens: 0,
+    cachedTokens: 0,
+    totalTokens: 0,
+  });
+  const [geminiSessionUsage, setGeminiSessionUsage] = createSignal({
+    requests: 0,
+    promptTokens: 0,
+    responseTokens: 0,
+    thoughtTokens: 0,
+    cachedTokens: 0,
+    totalTokens: 0,
+  });
   const [promptSuffix, setPromptSuffixSignal] = createSignal(
     readStoredValue(PROMPT_SUFFIX_STORAGE) || DEFAULT_AGENT_PROMPT_SUFFIX,
   );
@@ -155,6 +170,21 @@ export function createStocksState() {
     setGeminiSources([]);
     setGeminiStatus("");
     setGeminiStatusTone("");
+    setGeminiUsage({
+      promptTokens: 0,
+      responseTokens: 0,
+      thoughtTokens: 0,
+      cachedTokens: 0,
+      totalTokens: 0,
+    });
+    setGeminiSessionUsage({
+      requests: 0,
+      promptTokens: 0,
+      responseTokens: 0,
+      thoughtTokens: 0,
+      cachedTokens: 0,
+      totalTokens: 0,
+    });
   }
 
   async function loadGeminiModels() {
@@ -195,6 +225,11 @@ export function createStocksState() {
 
   async function runGeminiPrompt(prompt) {
     const normalizedKey = geminiKey().trim();
+    if (!jobResults().length) {
+      setGeminiStatus("Run a stock analysis before asking Gemini.");
+      setGeminiStatusTone("bad");
+      return false;
+    }
     if (!normalizedKey) {
       setGeminiStatus("Enter a Gemini API key in Settings.");
       setGeminiStatusTone("bad");
@@ -258,6 +293,27 @@ export function createStocksState() {
 
       setGeminiAnswer(answer);
       setGeminiSources(sources);
+
+      const usage = response.usageMetadata || {};
+      const lastUsage = {
+        promptTokens: Number(usage.promptTokenCount || 0),
+        responseTokens: Number(usage.candidatesTokenCount || 0),
+        thoughtTokens: Number(usage.thoughtsTokenCount || 0),
+        cachedTokens: Number(usage.cachedContentTokenCount || 0),
+        totalTokens: Number(
+          usage.totalTokenCount
+          || ((usage.promptTokenCount || 0) + (usage.candidatesTokenCount || 0) + (usage.thoughtsTokenCount || 0)),
+        ),
+      };
+      setGeminiUsage(lastUsage);
+      setGeminiSessionUsage((current) => ({
+        requests: current.requests + 1,
+        promptTokens: current.promptTokens + lastUsage.promptTokens,
+        responseTokens: current.responseTokens + lastUsage.responseTokens,
+        thoughtTokens: current.thoughtTokens + lastUsage.thoughtTokens,
+        cachedTokens: current.cachedTokens + lastUsage.cachedTokens,
+        totalTokens: current.totalTokens + lastUsage.totalTokens,
+      }));
       setGeminiStatus(`Response ready · ${geminiModel()}`);
       setGeminiStatusTone("ok");
       return true;
@@ -268,6 +324,24 @@ export function createStocksState() {
     } finally {
       setGeminiGenerating(false);
     }
+  }
+
+  function resetGeminiSessionUsage() {
+    setGeminiUsage({
+      promptTokens: 0,
+      responseTokens: 0,
+      thoughtTokens: 0,
+      cachedTokens: 0,
+      totalTokens: 0,
+    });
+    setGeminiSessionUsage({
+      requests: 0,
+      promptTokens: 0,
+      responseTokens: 0,
+      thoughtTokens: 0,
+      cachedTokens: 0,
+      totalTokens: 0,
+    });
   }
 
   async function refreshJobs() {
@@ -409,6 +483,7 @@ export function createStocksState() {
     geminiKey, setGeminiKey, showGeminiKey, setShowGeminiKey,
     geminiModels, geminiModel, setGeminiModel, geminiModelsLoading,
     geminiGenerating, geminiStatus, geminiStatusTone, geminiAnswer, geminiSources,
+    geminiUsage, geminiSessionUsage, resetGeminiSessionUsage,
     promptSuffix, setPromptSuffix, resetPromptSuffix,
     connect, disconnect, refreshJobs, openJob, runAnalysis, addStock,
     refreshMarketData, openActivityPlaceholder: true,

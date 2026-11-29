@@ -24,10 +24,8 @@ export default function ResultsSection(props) {
         }
       >
         <JobReports results={state.jobResults()} error={state.jobError()} />
-        <Show when={state.jobResults().length}>
-          <AgentPromptPanel state={state} />
-        </Show>
       </Show>
+      <AgentPromptPanel state={state} />
     </section>
   );
 }
