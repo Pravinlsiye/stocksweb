@@ -21,6 +21,10 @@ function pct(value, digits = 2) {
     : "–";
 }
 
+function tone(value) {
+  return isNum(value) ? (value > 0 ? "up" : value < 0 ? "down" : "") : "";
+}
+
 function directionTone(value) {
   if (/BULL|LONG|UP|STRONGER/.test(value || "")) return "up";
   if (/BEAR|SHORT|DOWN|WEAKER/.test(value || "")) return "down";
@@ -541,19 +545,35 @@ export default function JobReports(props) {
           : data.kind === "predict"
             ? "Next-day prediction"
             : "Weekday pattern";
-        return (
-          <article class="report">
-            <div class="report-head">
-              <strong>{title} · {data.symbol}</strong>
-              <span class="muted small">{result.script} · {data.generated_at}</span>
-            </div>
-            <div class="report-body">
-              <Show when={data.kind === "intraday"}><IntradayReport data={data} /></Show>
-              <Show when={data.kind === "pattern"}><PatternReport data={data} /></Show>
-              <Show when={data.kind === "predict"}><PredictReport data={data} /></Show>
-            </div>
-          </article>
-        );
+        try {
+          return (
+            <article class="report">
+              <div class="report-head">
+                <strong>{title} · {data.symbol}</strong>
+                <span class="muted small">{result.script} · {data.generated_at}</span>
+              </div>
+              <div class="report-body">
+                <Show when={data.kind === "intraday"}><IntradayReport data={data} /></Show>
+                <Show when={data.kind === "pattern"}><PatternReport data={data} /></Show>
+                <Show when={data.kind === "predict"}><PredictReport data={data} /></Show>
+              </div>
+            </article>
+          );
+        } catch (error) {
+          return (
+            <article class="report">
+              <div class="report-head">
+                <strong>{title} · {data.symbol}</strong>
+                <span class="muted small">{result.script}</span>
+              </div>
+              <div class="report-body">
+                <div class="error-box">
+                  Could not display this report: {error instanceof Error ? error.message : String(error)}
+                </div>
+              </div>
+            </article>
+          );
+        }
       }}
     </For>
   );
