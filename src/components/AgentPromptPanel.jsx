@@ -171,7 +171,13 @@ export default function AgentPromptPanel(props) {
             </Show>
           </div>
 
-          <div class="chat-messages" ref={chatMessagesElement}>
+          <div
+            class="chat-messages"
+            ref={chatMessagesElement}
+            tabindex="0"
+            role="log"
+            aria-label="Chat messages"
+          >
             <Show
               when={state.activeChat()?.messages.length}
               fallback={
