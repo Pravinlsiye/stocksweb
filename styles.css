@@ -766,6 +766,10 @@ code {
   border: 1px solid var(--line);
   border-radius: 12px;
   background: oklch(99% 0.004 155);
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 
 .ai-model {
@@ -925,13 +929,18 @@ code {
 }
 
 .chat-shell {
-  height: 560px;
+  height: clamp(340px, calc(100dvh - 330px), 460px);
   display: grid;
   grid-template-columns: 180px minmax(0, 1fr);
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--panel);
+}
+
+.agent-prompt-panel {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
 
 .chat-history {
@@ -1015,10 +1024,13 @@ code {
 .chat-workspace {
   min-width: 0;
   display: grid;
-  grid-template-rows: auto minmax(220px, 1fr) auto;
+  grid-template-rows: auto minmax(160px, 1fr) auto;
 }
 
 .chat-workspace-header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
   min-height: 52px;
   display: flex;
   align-items: center;
@@ -1075,7 +1087,7 @@ code {
 }
 
 .chat-messages {
-  min-height: 300px;
+  min-height: 160px;
   max-height: none;
   overflow-y: auto;
   padding: 12px;
@@ -1164,6 +1176,9 @@ code {
 }
 
 .chat-composer {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
   display: grid;
   grid-template-columns: 1fr;
   align-items: end;
