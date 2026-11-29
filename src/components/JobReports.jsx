@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -81,10 +81,31 @@ function PathChart(props) {
   const x = (time) => pad + (times.indexOf(time) / Math.max(times.length - 1, 1)) * (width - 2 * pad);
   const y = (value) => pad + ((max - value) / span) * (height - 2 * pad);
   const zeroY = y(0);
+  const [activeTime, setActiveTime] = createSignal(times[0]);
+
+  function handlePointer(event) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const index = Math.round(ratio * (times.length - 1));
+    setActiveTime(times[index]);
+  }
 
   return (
     <div class="chart">
-      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        preserveAspectRatio="none"
+        onPointerMove={handlePointer}
+        onPointerLeave={() => setActiveTime(null)}
+        tabIndex="0"
+        role="img"
+        aria-label={`Intraday path from ${times[0]} to ${times[times.length - 1]}, range ${pct(min)} to ${pct(max)}`}
+        onKeyDown={(event) => {
+          const currentIndex = times.indexOf(activeTime());
+          if (event.key === "ArrowLeft") setActiveTime(times[Math.max(0, currentIndex - 1)]);
+          if (event.key === "ArrowRight") setActiveTime(times[Math.min(times.length - 1, currentIndex + 1)]);
+        }}
+      >
         <line x1={pad} x2={width - pad} y1={zeroY} y2={zeroY} stroke="#cbd5e1" stroke-dasharray="4 4" />
         <For each={[...series].reverse()}>
           {(item) => (
@@ -100,7 +121,38 @@ function PathChart(props) {
             />
           )}
         </For>
+        <Show when={activeTime()}>
+          <line
+            class="chart-crosshair"
+            x1={x(activeTime())}
+            x2={x(activeTime())}
+            y1={pad}
+            y2={height - pad}
+            stroke="#475569"
+            stroke-width="1"
+            stroke-dasharray="3 3"
+            vector-effect="non-scaling-stroke"
+          />
+        </Show>
       </svg>
+      <Show when={activeTime()}>
+        <div
+          class="chart-tooltip"
+          style={{ left: `${(x(activeTime()) / width) * 100}%` }}
+        >
+          <strong>{activeTime()}</strong>
+          <For each={series}>
+            {(item) => (
+              <span>
+                {item.label}: {isNum(item.points[activeTime()]) ? pct(item.points[activeTime()], 3) : "–"}
+                <Show when={isNum(props.basePrice) && isNum(item.points[activeTime()])}>
+                  {" "}· est. {num(props.basePrice * (1 + item.points[activeTime()] / 100))}
+                </Show>
+              </span>
+            )}
+          </For>
+        </div>
+      </Show>
       <div class="legend">
         <For each={series}>
           {(item) => <span style={{ "--c": item.color }}>{item.label}</span>}
@@ -235,14 +287,74 @@ function IntradayReport(props) {
 
       <div class="grid">
         <Tile title={`${d.pattern?.day || ""} pattern`}>
-          <Kv rows={[
-            ["Current slot", d.pattern?.current_slot || "–"],
-            ["Avg cum at slot", pct(d.pattern?.cum_at_slot, 3)],
-            ["Next buy", d.pattern?.next_buy ? `${d.pattern.next_buy.time} (${pct(d.pattern.next_buy.cum_pct, 3)})` : "–"],
-            ["Next sell", d.pattern?.next_sell ? `${d.pattern.next_sell.time} (${pct(d.pattern.next_sell.cum_pct, 3)})` : "–"],
-          ]} />
-          <WindowList label="Buy" items={d.pattern?.buy_windows || []} tone="buy" />
-          <WindowList label="Sell" items={d.pattern?.sell_windows || []} tone="sell" />
+          <div class="pattern-summary">
+            <div class="pattern-summary-head">
+              <span class={`pattern-badge ${directionTone(d.pattern?.current_bias)}`}>
+                {d.pattern?.weekend_fallback ? "Weekend fallback" : d.pattern?.day || "Pattern"}
+              </span>
+              <span class="pattern-session-count">
+                {d.pattern?.historical_sessions || 0} sessions
+              </span>
+            </div>
+            <div class="pattern-metrics">
+              <div>
+                <span>Current slot</span>
+                <strong>{d.pattern?.current_slot || "–"}</strong>
+              </div>
+              <div>
+                <span>Avg at slot</span>
+                <strong class={tone(d.pattern?.cum_at_slot)}>
+                  {pct(d.pattern?.cum_at_slot, 3)}
+                </strong>
+              </div>
+              <div>
+                <span>Path range</span>
+                <strong>
+                  {d.pattern?.path_low && d.pattern?.path_high
+                    ? `${pct(d.pattern.path_low.cum_pct, 2)} → ${pct(d.pattern.path_high.cum_pct, 2)}`
+                    : "–"}
+                </strong>
+              </div>
+              <div>
+                <span>Bias at slot</span>
+                <strong class={d.pattern?.current_bias === "UP" ? "up" : d.pattern?.current_bias === "DOWN" ? "down" : ""}>
+                  {d.pattern?.current_bias || "FLAT"}
+                </strong>
+              </div>
+              <div>
+                <span>Lowest at</span>
+                <strong>{d.pattern?.path_low ? `${d.pattern.path_low.time} · ${pct(d.pattern.path_low.cum_pct, 2)}` : "–"}</strong>
+              </div>
+              <div>
+                <span>Highest at</span>
+                <strong>{d.pattern?.path_high ? `${d.pattern.path_high.time} · ${pct(d.pattern.path_high.cum_pct, 2)}` : "–"}</strong>
+              </div>
+              <div>
+                <span>Buy zones</span>
+                <strong>{d.pattern?.buy_zone_count ?? d.pattern?.buy_windows?.length ?? "–"}</strong>
+              </div>
+              <div>
+                <span>Sell zones</span>
+                <strong>{d.pattern?.sell_zone_count ?? d.pattern?.sell_windows?.length ?? "–"}</strong>
+              </div>
+            </div>
+            <div class="pattern-next">
+              <div class="pattern-next-item buy">
+                <span>Next buy</span>
+                <strong>{d.pattern?.next_buy ? d.pattern.next_buy.time : "–"}</strong>
+                <small>{d.pattern?.next_buy ? pct(d.pattern.next_buy.cum_pct, 3) : "No zone"}</small>
+                <small>{d.pattern?.next_buy?.minutes_from_now != null ? `in ${d.pattern.next_buy.minutes_from_now}m` : ""}</small>
+              </div>
+              <div class="pattern-next-item sell">
+                <span>Next sell</span>
+                <strong>{d.pattern?.next_sell ? d.pattern.next_sell.time : "–"}</strong>
+                <small>{d.pattern?.next_sell ? pct(d.pattern.next_sell.cum_pct, 3) : "No zone"}</small>
+                <small>{d.pattern?.next_sell?.minutes_from_now != null ? `in ${d.pattern.next_sell.minutes_from_now}m` : ""}</small>
+              </div>
+            </div>
+          </div>
+          <WindowList label="Buy zones" items={d.pattern?.buy_windows || []} tone="buy" />
+          <WindowList label="Sell zones" items={d.pattern?.sell_windows || []} tone="sell" />
         </Tile>
         <Tile title="Last candles">
           <table>
@@ -289,7 +401,13 @@ function WindowList(props) {
       <div class="window-list">
         <span class="window-label">{props.label}</span>
         <For each={props.items}>
-          {(item) => <span class={`window-chip ${props.tone}`}>{item.time} {pct(item.cum_pct, 2)}</span>}
+          {(item, index) => (
+            <span class={`window-chip ${props.tone}`}>
+              <span class="window-rank">#{index() + 1}</span>
+              <strong>{item.time}</strong>
+              <small>{pct(item.cum_pct, 2)}</small>
+            </span>
+          )}
         </For>
       </div>
     </Show>
@@ -309,6 +427,52 @@ function PatternReport(props) {
         </div>
       </Show>
       <Tile title={`${d.day} sessions`}>
+        <div class="pattern-metrics">
+          <div>
+            <span>Historical sessions</span>
+            <strong>{d.historical_sessions || d.stats?.all_time?.n || "–"}</strong>
+          </div>
+          <div>
+            <span>Buy zones</span>
+            <strong>{d.buy_zone_count ?? d.buy_windows?.length ?? "–"}</strong>
+          </div>
+          <div>
+            <span>Sell zones</span>
+            <strong>{d.sell_zone_count ?? d.sell_windows?.length ?? "–"}</strong>
+          </div>
+          <div>
+            <span>Path low</span>
+            <strong>{d.path_low ? `${d.path_low.time} · ${pct(d.path_low.cum_pct, 2)}` : "–"}</strong>
+          </div>
+          <div>
+            <span>Path high</span>
+            <strong>{d.path_high ? `${d.path_high.time} · ${pct(d.path_high.cum_pct, 2)}` : "–"}</strong>
+          </div>
+        </div>
+        <div class="pattern-summary compact">
+          <div class="pattern-metrics">
+            <div>
+              <span>Historical sessions</span>
+              <strong>{d.historical_sessions || d.stats?.all_time?.n || "–"}</strong>
+            </div>
+            <div>
+              <span>Buy zones</span>
+              <strong>{d.buy_zone_count ?? d.buy_windows?.length ?? "–"}</strong>
+            </div>
+            <div>
+              <span>Sell zones</span>
+              <strong>{d.sell_zone_count ?? d.sell_windows?.length ?? "–"}</strong>
+            </div>
+            <div>
+              <span>Recent path</span>
+              <strong>
+                {d.path_low && d.path_high
+                  ? `${d.path_low.time} → ${d.path_high.time}`
+                  : "–"}
+              </strong>
+            </div>
+          </div>
+        </div>
         <table>
           <thead><tr><th></th><th>N</th><th>Win</th><th>Avg</th><th>Best</th><th>Worst</th></tr></thead>
           <tbody>
@@ -321,7 +485,7 @@ function PatternReport(props) {
         <PathChart series={[
           { label: "Recent 3M", points: d.path?.recent_3m, color: "#1d4ed8" },
           { label: "All-time", points: d.path?.all_time, color: "#94a3b8" },
-        ]} />
+        ]} basePrice={d.today?.open} />
       </Tile>
     </>
   );
