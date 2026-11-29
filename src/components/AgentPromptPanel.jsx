@@ -104,62 +104,18 @@ export default function AgentPromptPanel(props) {
       </div>
 
       <div class="ai-toolbar">
-        <div class="field ai-model-field">
-          <label for="geminiModel">Gemini model</label>
-          <select
-            id="geminiModel"
-            value={state.geminiModel()}
-            disabled={state.geminiModelsLoading() || state.geminiModels().length === 0}
-            onChange={(event) => state.setGeminiModel(event.currentTarget.value)}
-          >
-            <For each={state.geminiModels()}>
-              {(model) => (
-                <option value={model.id} title={model.description}>
-                  {model.displayName} · {model.id}
-                </option>
-              )}
-            </For>
-          </select>
-        </div>
-        <div class="ai-control-stack">
-          <div class="usage-grid" aria-label="Gemini token usage">
-            <div class="usage-card">
-              <span>Last request</span>
-              <strong>{formatTokens(state.geminiUsage().totalTokens)}</strong>
-              <small>{formatTokens(state.geminiUsage().promptTokens)} in · {formatTokens(state.geminiUsage().responseTokens)} out</small>
-            </div>
-            <div class="usage-card">
-              <span>Session used</span>
-              <strong>{formatTokens(state.geminiSessionUsage().totalTokens)}</strong>
-              <small>{state.geminiSessionUsage().requests} request{state.geminiSessionUsage().requests === 1 ? "" : "s"}</small>
-            </div>
-            <div class="usage-card">
-              <span>Context remaining</span>
-              <strong>{contextRemaining() === null ? "Unknown" : formatTokens(contextRemaining())}</strong>
-              <small>{inputLimit() ? `of ${formatTokens(inputLimit())} input tokens` : "Model limit unavailable"}</small>
-            </div>
+        <div class="usage-grid compact" aria-label="Gemini token usage">
+          <div class="usage-card">
+            <span>Last request</span>
+            <strong>{formatTokens(state.geminiUsage().totalTokens)}</strong>
           </div>
-          <div class="usage-actions ai-usage-actions">
-            <span class="key-note">
-              Token counts come from Gemini responses. Context remaining is an estimate.
-            </span>
-            <div class="usage-action-buttons">
-              <button
-                class="button text-button usage-reset"
-                type="button"
-                onClick={state.resetGeminiSessionUsage}
-              >
-                Reset usage
-              </button>
-              <button
-                class="button secondary-button ai-refresh-button"
-                type="button"
-                disabled={state.geminiModelsLoading() || !state.geminiKey().trim()}
-                onClick={state.loadGeminiModels}
-              >
-                {state.geminiModelsLoading() ? "Loading..." : "Refresh models"}
-              </button>
-            </div>
+          <div class="usage-card">
+            <span>Session used</span>
+            <strong>{formatTokens(state.geminiSessionUsage().totalTokens)}</strong>
+          </div>
+          <div class="usage-card">
+            <span>Context left</span>
+            <strong>{contextRemaining() === null ? "Unknown" : formatTokens(contextRemaining())}</strong>
           </div>
         </div>
       </div>
@@ -206,13 +162,15 @@ export default function AgentPromptPanel(props) {
               </div>
             </div>
             <Show when={state.activeChat()}>
-              <button
-                class="button text-button chat-delete-button"
-                type="button"
-                onClick={() => state.deleteChat(state.activeChatId())}
-              >
-                Delete chat
-              </button>
+              <div class="chat-header-actions">
+                <button
+                  class="button text-button chat-delete-button"
+                  type="button"
+                  onClick={() => state.deleteChat(state.activeChatId())}
+                >
+                  Delete
+                </button>
+              </div>
             </Show>
           </div>
 
@@ -274,6 +232,34 @@ export default function AgentPromptPanel(props) {
           </div>
 
           <form class="chat-composer" onSubmit={sendMessage}>
+            <div class="composer-toolbar">
+              <select
+                class="composer-model"
+                aria-label="Gemini model"
+                value={state.geminiModel()}
+                disabled={state.geminiModelsLoading() || state.geminiModels().length === 0}
+                onChange={(event) => state.setGeminiModel(event.currentTarget.value)}
+              >
+                <For each={state.geminiModels()}>
+                  {(model) => <option value={model.id}>{model.displayName}</option>}
+                </For>
+              </select>
+              <button
+                class="chat-mini-action"
+                type="button"
+                disabled={state.geminiModelsLoading() || !state.geminiKey().trim()}
+                onClick={state.loadGeminiModels}
+              >
+                Refresh
+              </button>
+              <button
+                class="chat-mini-action"
+                type="button"
+                onClick={state.resetGeminiSessionUsage}
+              >
+                Reset usage
+              </button>
+            </div>
             <textarea
               rows="3"
               value={state.chatInput()}
