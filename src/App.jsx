@@ -1,4 +1,4 @@
-import { onMount } from "solid-js";
+import { onCleanup, onMount, Show } from "solid-js";
 import { createStocksState } from "./state/createStocksState";
 import AppHeader from "./components/AppHeader";
 import AnalysisPanel from "./components/AnalysisPanel";
@@ -11,8 +11,20 @@ export default function App() {
   const state = createStocksState();
   let settingsDialog;
   let activityDialog;
+  let symbolInput;
+
+  function handleGlobalKeyDown(event) {
+    if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+    const tag = document.activeElement?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (settingsDialog?.open || activityDialog?.open) return;
+    event.preventDefault();
+    symbolInput?.focus();
+    symbolInput?.select();
+  }
 
   onMount(async () => {
+    window.addEventListener("keydown", handleGlobalKeyDown);
     if (!state.key().trim()) {
       settingsDialog.showModal();
       return;
@@ -20,6 +32,11 @@ export default function App() {
 
     const connected = await state.connect();
     if (!connected) settingsDialog.showModal();
+  });
+
+  onCleanup(() => {
+    window.removeEventListener("keydown", handleGlobalKeyDown);
+    state.dispose();
   });
 
   async function openActivity() {
@@ -38,21 +55,38 @@ export default function App() {
       <main class="workspace">
         <section class="workspace-heading">
           <div>
-            <p class="eyebrow">Analysis workspace</p>
+            <p class="eyebrow">NSE 5-minute workstation</p>
             <h1>Market signals</h1>
           </div>
-          <button
-            class="button secondary-button"
-            type="button"
-            disabled={!state.connected()}
-            onClick={state.refreshMarketData}
-          >
-            Refresh market data
-          </button>
+          <div class="workspace-actions">
+            <Show when={state.symbol().trim() && state.symbols().includes(state.symbol().trim().toUpperCase())}>
+              <button
+                class="button secondary-button compact-button"
+                type="button"
+                disabled={!state.connected() || state.isRefreshing()}
+                onClick={() => state.refreshMarketData(state.symbol())}
+              >
+                {state.isRefreshing() ? "Syncing..." : `Sync ${state.symbol().trim().toUpperCase()}`}
+              </button>
+            </Show>
+            <button
+              class="button secondary-button compact-button"
+              type="button"
+              disabled={!state.connected() || state.isRefreshing()}
+              onClick={() => state.refreshMarketData()}
+            >
+              {state.isRefreshing() ? "Syncing..." : "Sync all CSVs"}
+            </button>
+          </div>
         </section>
 
         <div class="workspace-grid">
-          <AnalysisPanel state={state} />
+          <AnalysisPanel
+            state={state}
+            onSymbolInputReady={(element) => {
+              symbolInput = element;
+            }}
+          />
           <AddStockPanel state={state} />
         </div>
 

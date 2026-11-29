@@ -34,6 +34,9 @@ export default function SettingsDialog(props) {
   return (
     <dialog
       class="settings-dialog"
+      onClick={(event) => {
+        if (event.target === dialog) dialog.close();
+      }}
       ref={(element) => {
         dialog = element;
         props.onReady?.(element);
@@ -41,12 +44,14 @@ export default function SettingsDialog(props) {
     >
       <form class="settings-sheet" onSubmit={connect}>
         <div class="settings-header">
-          <div>
-            <p class="section-kicker">Workspace</p>
-            <h2>Settings</h2>
-          </div>
-          <button class="close-button" type="button" aria-label="Close settings" onClick={() => dialog.close()}>
-            ×
+          <h2>Workspace settings</h2>
+          <button
+            class="close-button"
+            type="button"
+            aria-label="Close settings"
+            onClick={() => dialog.close()}
+          >
+            x
           </button>
         </div>
         <div class="settings-content">
@@ -58,7 +63,7 @@ export default function SettingsDialog(props) {
               value={state.endpoint()}
               onInput={(event) => state.setEndpoint(event.currentTarget.value)}
               autocomplete="url"
-              placeholder="https://api.example.com"
+              placeholder="https://api.y2ksaas.com"
             />
           </div>
           <div class="field">
@@ -70,16 +75,22 @@ export default function SettingsDialog(props) {
                 value={state.key()}
                 onInput={(event) => state.setKey(event.currentTarget.value)}
                 autocomplete="current-password"
-                placeholder="Enter API key"
+                placeholder="Enter X-API-Key"
               />
-              <button class="show-key-button" type="button" onClick={() => state.setShowKey((value) => !value)}>
+              <button
+                class="show-key-button"
+                type="button"
+                onClick={() => state.setShowKey((value) => !value)}
+              >
                 {state.showKey() ? "Hide" : "Show"}
               </button>
             </div>
           </div>
-          <p class="key-note">The Stocks API key is stored in local storage on this browser for automatic connection.</p>
+          <p class="key-note">Stored locally in this browser for automatic connection.</p>
           <div class="field">
-            <label for="geminiApiKey">Gemini API key <span class="optional-label">(optional)</span></label>
+            <label for="geminiApiKey">
+              Gemini API key <span class="optional-label">(optional)</span>
+            </label>
             <div class="secret-control">
               <input
                 id="geminiApiKey"
@@ -89,7 +100,11 @@ export default function SettingsDialog(props) {
                 autocomplete="off"
                 placeholder="Enter Google AI Studio key"
               />
-              <button class="show-key-button" type="button" onClick={() => state.setShowGeminiKey((value) => !value)}>
+              <button
+                class="show-key-button"
+                type="button"
+                onClick={() => state.setShowGeminiKey((value) => !value)}
+              >
                 {state.showGeminiKey() ? "Hide" : "Show"}
               </button>
             </div>
@@ -100,37 +115,45 @@ export default function SettingsDialog(props) {
             disabled={state.geminiModelsLoading() || !state.geminiKey().trim()}
             onClick={() => state.loadGeminiModels({ forceVerify: true })}
           >
-            {state.geminiModelsLoading() ? "Checking supported models..." : "Check supported models"}
+            {state.geminiModelsLoading() ? "Checking supported models..." : "Verify Gemini models"}
           </button>
-          <p class="key-note">Gemini is optional. Its key and selected model are stored in local storage on this browser.</p>
+          <p class="key-note">Gemini key and model selection stay in this browser.</p>
           <div class="field prompt-suffix-field">
-            <label for="promptSuffix">Agent prompt suffix</label>
+            <label for="promptSuffix">Agent review instructions</label>
             <textarea
               id="promptSuffix"
               class="prompt-suffix"
-              rows="10"
+              rows="8"
               value={suffixDraft()}
               onInput={(event) => setSuffixDraft(event.currentTarget.value)}
-              placeholder="Enter instructions appended to every agent prompt"
+              placeholder="Instructions appended to every agent review prompt"
             />
             <div class="prompt-suffix-actions">
               <button class="button text-button" type="button" onClick={resetPromptSuffix}>
                 Reset default
               </button>
               <button class="button secondary-button prompt-save-button" type="button" onClick={savePromptSuffix}>
-                Save prompt
+                Save instructions
               </button>
             </div>
-            <div class={`hint ${suffixStatusTone()}`}>{suffixStatus()}</div>
+            <Show when={suffixStatus()}>
+              <div class={`hint ${suffixStatusTone()}`}>{suffixStatus()}</div>
+            </Show>
           </div>
-          <div class={`settings-feedback hint ${state.settingsHintTone()}`}>{state.settingsHint()}</div>
+          <Show when={state.settingsHint()}>
+            <div class={`settings-feedback hint ${state.settingsHintTone()}`}>{state.settingsHint()}</div>
+          </Show>
           <Show when={state.geminiStatus()}>
             <div class={`settings-feedback hint ${state.geminiStatusTone()}`}>{state.geminiStatus()}</div>
           </Show>
         </div>
         <div class="settings-footer">
-          <button class="button text-button" type="button" onClick={state.disconnect}>Disconnect</button>
-          <button class="button primary-button" type="submit">Connect</button>
+          <button class="button text-button" type="button" onClick={state.disconnect}>
+            Disconnect
+          </button>
+          <button class="button primary-button" type="submit">
+            Save & connect
+          </button>
         </div>
       </form>
     </dialog>

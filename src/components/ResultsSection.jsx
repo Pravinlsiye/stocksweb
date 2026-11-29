@@ -1,30 +1,109 @@
-import { Show } from "solid-js";
+import { For, Show } from "solid-js";
 import JobReports from "./JobReports";
+import LiveMonitorReport from "./LiveMonitorReport";
 import AgentPromptPanel from "./AgentPromptPanel";
+
+function AnalysisSkeleton(props) {
+  return (
+    <div class="skeleton-report" aria-live="polite" aria-busy="true">
+      <div class="skeleton-head">
+        <span class="skeleton-bar w-40" />
+        <span class="badge run">{props.status || "Running analysis..."}</span>
+      </div>
+      <div class="skeleton-verdict">
+        <span class="skeleton-bar w-24 h-lg" />
+        <span class="skeleton-bar w-28 h-lg" />
+        <span class="skeleton-bar w-32 h-lg" />
+      </div>
+      <div class="skeleton-columns">
+        <div class="skeleton-pane">
+          <span class="skeleton-bar w-32" />
+          <span class="skeleton-bar w-full" />
+          <span class="skeleton-bar w-80" />
+          <span class="skeleton-bar w-90" />
+        </div>
+        <div class="skeleton-pane">
+          <span class="skeleton-bar w-28" />
+          <span class="skeleton-bar w-full" />
+          <span class="skeleton-bar w-90" />
+          <span class="skeleton-bar w-70" />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function ResultsSection(props) {
   const state = props.state;
+  const isMonitorMode = () => state.analysisType() === "monitor";
+
   return (
-    <section class="results-section">
-      <div class="section-heading">
-        <div>
-          <p class="section-kicker">Output</p>
-          <h2>Results</h2>
-        </div>
+    <section class="results-section" aria-labelledby="resultsHeading">
+      <div class="section-heading results-heading">
+        <h2 id="resultsHeading">
+          {isMonitorMode() ? "Live stock monitor" : "Analysis output"}
+        </h2>
+        <Show when={state.isRunning() && state.hasActiveOutput()}>
+          <span class="badge run">Updating ({state.runStatus()})</span>
+        </Show>
       </div>
+
       <Show
-        when={state.jobResults().length || state.jobError()}
-        fallback={
-          <div class="results-empty">
-            <div class="empty-state">
-              <span class="empty-mark" aria-hidden="true">—</span>
-              <p>Run an analysis to view the result.</p>
-            </div>
-          </div>
-        }
+        when={!state.isRunning() || state.hasActiveOutput()}
+        fallback={<AnalysisSkeleton status={state.runStatus()} />}
       >
-        <JobReports results={state.jobResults()} error={state.jobError()} />
+        <Show
+          when={
+            isMonitorMode()
+              ? Boolean(state.monitorData())
+              : Boolean(state.jobResults().length || state.jobError())
+          }
+          fallback={
+            <div class="results-empty">
+              <div class="empty-state">
+                <p class="empty-title">
+                  {isMonitorMode() ? "Live monitor is idle" : "No report loaded yet"}
+                </p>
+                <p class="empty-copy">
+                  {isMonitorMode()
+                    ? "Pick an NSE symbol and start the 1-minute monitor for 5-15m horizon forecasts, Entry Radar, and live Exit tracking."
+                    : "Choose an NSE symbol above and run an intraday call or next-session prediction."}
+                </p>
+                <Show when={state.quickSymbols().length}>
+                  <div class="empty-quick-actions">
+                    <For each={state.quickSymbols().slice(0, 4)}>
+                      {(sym) => (
+                        <button
+                          type="button"
+                          class="symbol-chip"
+                          onClick={() => {
+                            state.setSymbol(sym);
+                            void state.runAnalysis();
+                          }}
+                        >
+                          {isMonitorMode() ? `Monitor ${sym}` : `Analyze ${sym}`}
+                        </button>
+                      )}
+                    </For>
+                  </div>
+                </Show>
+              </div>
+            </div>
+          }
+        >
+          <Show
+            when={isMonitorMode()}
+            fallback={
+              <div class="reports-stack">
+                <JobReports results={state.jobResults()} error={state.jobError()} />
+              </div>
+            }
+          >
+            <LiveMonitorReport state={state} />
+          </Show>
+        </Show>
       </Show>
+
       <AgentPromptPanel state={state} />
     </section>
   );

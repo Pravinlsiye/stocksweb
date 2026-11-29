@@ -1,6 +1,13 @@
 import { For, Show } from "solid-js";
 import { formatDuration, formatJobTime } from "../utils/format";
 
+function statusLabel(status) {
+  if (status === "queued") return "Queued";
+  if (status === "running") return "Running";
+  if (status === "succeeded") return "Succeeded";
+  return "Failed";
+}
+
 export default function ActivityDialog(props) {
   const state = props.state;
   let dialog;
@@ -13,6 +20,9 @@ export default function ActivityDialog(props) {
   return (
     <dialog
       class="activity-dialog"
+      onClick={(event) => {
+        if (event.target === dialog) dialog.close();
+      }}
       ref={(element) => {
         dialog = element;
         props.onReady?.(element);
@@ -20,48 +30,65 @@ export default function ActivityDialog(props) {
     >
       <section class="activity-sheet">
         <div class="activity-header">
-          <div>
-            <p class="section-kicker">Activity</p>
-            <h2>Recent jobs & queue</h2>
-          </div>
+          <h2>Recent jobs & queue</h2>
           <div class="activity-actions">
-            <button class="button secondary-button jobs-refresh" type="button" onClick={state.refreshJobs}>
+            <button
+              class="button secondary-button jobs-refresh"
+              type="button"
+              onClick={() => state.refreshJobs()}
+            >
               Refresh
             </button>
-            <button class="close-button" type="button" aria-label="Close activity" onClick={() => dialog.close()}>
-              ×
+            <button
+              class="close-button"
+              type="button"
+              aria-label="Close queue"
+              onClick={() => dialog.close()}
+            >
+              x
             </button>
           </div>
         </div>
         <div class="jobs-list">
           <Show
             when={state.jobs().length}
-            fallback={<div class="jobs-empty">No recent jobs.</div>}
+            fallback={<div class="jobs-empty">No recent jobs recorded yet.</div>}
           >
             <For each={state.jobs()}>
               {(job) => (
-                <button class={`job-row ${job.status}`} type="button" onClick={() => openJob(job.id)}>
-                  <span class="job-status">
-                    <span class={`job-status-dot ${job.status}`} aria-hidden="true" />
-                    {job.status === "queued"
-                      ? "Queued"
-                      : job.status === "running"
-                        ? "Running"
-                        : job.status === "succeeded"
-                          ? "Succeeded"
-                          : "Failed"}
-                  </span>
-                  <span class="job-main">
-                    <strong>{job.symbol}</strong>
-                    <span class="muted">{job.type}</span>
-                  </span>
-                  <span class="job-time">
-                    {formatJobTime(job)}
-                    <Show when={job.duration_seconds !== null && job.duration_seconds !== undefined}>
-                      <span class="job-duration">{formatDuration(job.duration_seconds)}</span>
-                    </Show>
-                  </span>
-                </button>
+                <div class={`job-row-wrap ${job.status}`}>
+                  <button
+                    class="job-row"
+                    type="button"
+                    onClick={() => openJob(job.id)}
+                  >
+                    <span class="job-status">
+                      <span class={`job-status-dot ${job.status}`} aria-hidden="true" />
+                      {statusLabel(job.status)}
+                    </span>
+                    <span class="job-main">
+                      <strong>{job.symbol}</strong>
+                      <span class="muted">{job.type}</span>
+                    </span>
+                    <span class="job-time">
+                      {formatJobTime(job)}
+                      <Show when={job.duration_seconds !== null && job.duration_seconds !== undefined}>
+                        <span class="job-duration">{formatDuration(job.duration_seconds)}</span>
+                      </Show>
+                    </span>
+                  </button>
+                  <Show when={job.status !== "running"}>
+                    <button
+                      class="job-remove-button"
+                      type="button"
+                      title={job.status === "queued" ? "Cancel queued job" : "Remove from history"}
+                      aria-label={job.status === "queued" ? "Cancel queued job" : "Remove job"}
+                      onClick={() => state.removeJob(job.id)}
+                    >
+                      {job.status === "queued" ? "Cancel" : "Clear"}
+                    </button>
+                  </Show>
+                </div>
               )}
             </For>
           </Show>

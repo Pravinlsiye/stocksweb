@@ -13,6 +13,7 @@ export function getStocksApiBaseUrl() {
 
 export async function apiRequest(key, path, options = {}) {
   const response = await fetch(`${getStocksApiBaseUrl()}${path}`, {
+    cache: "no-store",
     ...options,
     headers: {
       "X-API-Key": key,

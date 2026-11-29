@@ -1,27 +1,13 @@
 import { createEffect, createMemo, createSignal, For, onMount, Show } from "solid-js";
 
-function jsonForPrompt(value) {
-  return JSON.stringify(value, null, 2).slice(0, 16000);
-}
-
 export default function AgentPromptPanel(props) {
   const state = props.state;
   const [copyStatus, setCopyStatus] = createSignal("");
-  const [answerCopyStatus, setAnswerCopyStatus] = createSignal("");
+  const [copiedMessageId, setCopiedMessageId] = createSignal("");
   const [editablePrompt, setEditablePrompt] = createSignal("");
   let chatMessagesElement;
 
-  const prompt = createMemo(() => [
-    "Stock-analysis response:",
-    jsonForPrompt({
-      symbol: state.symbol(),
-      analysis_type: state.analysisType(),
-      results: state.jobResults(),
-    }),
-    "",
-    "Prompt instructions:",
-    state.promptSuffix(),
-  ].join("\n"));
+  const prompt = createMemo(() => state.buildStockPrompt());
 
   createEffect(() => setEditablePrompt(prompt()));
 
@@ -54,17 +40,29 @@ export default function AgentPromptPanel(props) {
   });
 
   function formatTokens(value) {
-    if (!Number.isFinite(value)) return "–";
+    if (!Number.isFinite(value)) return "-";
     return value.toLocaleString("en-IN");
   }
 
-  async function copyText(text, statusSetter) {
+  async function copyPrompt() {
+    try {
+      await navigator.clipboard.writeText(editablePrompt());
+      setCopyStatus("Copied");
+      window.setTimeout(() => setCopyStatus(""), 1800);
+    } catch {
+      setCopyStatus("Copy failed");
+    }
+  }
+
+  async function copyMessageText(messageId, text) {
     try {
       await navigator.clipboard.writeText(text);
-      statusSetter("Copied");
-      window.setTimeout(() => statusSetter(""), 1800);
+      setCopiedMessageId(messageId);
+      window.setTimeout(() => {
+        if (copiedMessageId() === messageId) setCopiedMessageId("");
+      }, 1800);
     } catch {
-      statusSetter("Copy failed");
+      setCopiedMessageId("");
     }
   }
 
@@ -81,54 +79,65 @@ export default function AgentPromptPanel(props) {
     await state.sendChatMessage();
   }
 
+  function handleComposerKeyDown(event) {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      if (!state.geminiGenerating() && state.geminiKey().trim() && state.chatInput().trim() && state.hasActiveOutput()) {
+        void state.sendChatMessage();
+      }
+    }
+  }
+
   return (
     <section class="ai-panel agent-prompt-panel" aria-labelledby="agentPromptTitle">
-      <div class="section-heading compact">
+      <div class="ai-panel-head">
         <div>
-          <p class="section-kicker">Agent AI · Gemini optional</p>
-          <h2 id="agentPromptTitle">Stock response agent</h2>
+          <h2 id="agentPromptTitle">Evidence review chat</h2>
+          <p class="panel-subcopy">Cross-check the active report with Gemini search grounding (optional).</p>
         </div>
         <button
           class="button secondary-button copy-button"
           type="button"
-          onClick={() => copyText(editablePrompt(), setCopyStatus)}
+          onClick={copyPrompt}
         >
-          {copyStatus() || "Copy prompt"}
+          {copyStatus() || "Copy prompt JSON"}
         </button>
       </div>
 
-      <div class="ai-toolbar">
-        <div class="usage-grid compact" aria-label="Gemini token usage">
-          <div class="usage-card" title={`${formatTokens(state.geminiUsage().promptTokens)} input and ${formatTokens(state.geminiUsage().responseTokens)} output tokens in the last response`}>
-            <span>Last request</span>
-            <strong>{formatTokens(state.geminiUsage().totalTokens)}</strong>
-            <small>{formatTokens(state.geminiUsage().promptTokens)} in · {formatTokens(state.geminiUsage().responseTokens)} out</small>
-          </div>
-          <div class="usage-card" title={`${state.geminiSessionUsage().requests} Gemini request${state.geminiSessionUsage().requests === 1 ? "" : "s"} in this browser session`}>
-            <span>Session used</span>
-            <strong>{formatTokens(state.geminiSessionUsage().totalTokens)}</strong>
-            <small>{state.geminiSessionUsage().requests} request{state.geminiSessionUsage().requests === 1 ? "" : "s"}</small>
-          </div>
-          <div class="usage-card" title={inputLimit() ? `Estimated from the selected model input limit of ${formatTokens(inputLimit())} tokens` : "The selected model did not expose an input limit"}>
-            <span>Context left</span>
-            <strong>{contextRemaining() === null ? "Unknown" : formatTokens(contextRemaining())}</strong>
-            <small>{inputLimit() ? `of ${formatTokens(inputLimit())}` : "limit unavailable"}</small>
-          </div>
+      <div class="usage-strip" aria-label="Gemini token usage">
+        <div class="usage-cell">
+          <span>Last turn</span>
+          <strong>{formatTokens(state.geminiUsage().totalTokens)}</strong>
+          <small>
+            {formatTokens(state.geminiUsage().promptTokens)} in / {formatTokens(state.geminiUsage().responseTokens)} out
+          </small>
+        </div>
+        <div class="usage-cell">
+          <span>Session total</span>
+          <strong>{formatTokens(state.geminiSessionUsage().totalTokens)}</strong>
+          <small>
+            {state.geminiSessionUsage().requests} request{state.geminiSessionUsage().requests === 1 ? "" : "s"}
+          </small>
+        </div>
+        <div class="usage-cell">
+          <span>Context budget</span>
+          <strong>{contextRemaining() === null ? "Unknown" : formatTokens(contextRemaining())}</strong>
+          <small>{inputLimit() ? `of ${formatTokens(inputLimit())}` : "model limit unlisted"}</small>
         </div>
       </div>
 
       <div class="chat-shell">
         <aside class="chat-history">
           <div class="chat-history-header">
-            <span>Chats</span>
+            <span>Threads</span>
             <button class="button secondary-button chat-new-button" type="button" onClick={state.newChat}>
-              New chat
+              New
             </button>
           </div>
           <div class="chat-history-list">
             <For
               each={state.chats()}
-              fallback={<div class="chat-history-empty">No saved chats.</div>}
+              fallback={<div class="chat-history-empty">No saved threads.</div>}
             >
               {(chat) => (
                 <button
@@ -147,15 +156,12 @@ export default function AgentPromptPanel(props) {
         <div class="chat-workspace">
           <div class="chat-workspace-header">
             <div>
-              <span class="chat-context-label">Context</span>
               <strong>
-                {state.activeChat()
-                  ? state.activeChat().title
-                  : "New chat"}
+                {state.activeChat() ? state.activeChat().title : "New review thread"}
               </strong>
               <div class="chat-context-chips">
-                <span>{state.symbol() || "No stock"}</span>
-                <span>{state.analysisType() || "No analysis"}</span>
+                <span>{state.symbol() || "No symbol"}</span>
+                <span>{state.analysisType() || "No mode"}</span>
               </div>
             </div>
             <Show when={state.activeChat()}>
@@ -165,7 +171,7 @@ export default function AgentPromptPanel(props) {
                   type="button"
                   onClick={() => state.deleteChat(state.activeChatId())}
                 >
-                  Delete
+                  Delete thread
                 </button>
               </div>
             </Show>
@@ -182,8 +188,8 @@ export default function AgentPromptPanel(props) {
               when={state.activeChat()?.messages.length}
               fallback={
                 <div class="chat-empty">
-                  <span class="empty-mark" aria-hidden="true">—</span>
-                  <p>Start a new chat to discuss this stock response.</p>
+                  <p class="empty-title">Ask for a second opinion</p>
+                  <p>Run an analysis, then ask Gemini to verify catalysts, news, or invalidation levels.</p>
                 </div>
               }
             >
@@ -197,9 +203,9 @@ export default function AgentPromptPanel(props) {
                         <button
                           class="chat-message-copy"
                           type="button"
-                          onClick={() => copyText(message.text, setAnswerCopyStatus)}
+                          onClick={() => copyMessageText(message.id, message.text)}
                         >
-                          {answerCopyStatus() || "Copy"}
+                          {copiedMessageId() === message.id ? "Copied" : "Copy"}
                         </button>
                         <button
                           class="chat-message-delete"
@@ -207,7 +213,7 @@ export default function AgentPromptPanel(props) {
                           onClick={() => state.deleteMessage(state.activeChatId(), message.id)}
                           aria-label="Delete message"
                         >
-                          Delete
+                          Remove
                         </button>
                       </div>
                     </div>
@@ -250,7 +256,7 @@ export default function AgentPromptPanel(props) {
                       {state.geminiModelsLoading()
                         ? "Checking supported models..."
                         : state.geminiKey().trim()
-                          ? "Click Refresh to check models"
+                          ? "Click Verify to check models"
                           : "Add Gemini key in Settings"}
                     </option>
                   }
@@ -272,7 +278,7 @@ export default function AgentPromptPanel(props) {
                 disabled={state.geminiModelsLoading() || !state.geminiKey().trim()}
                 onClick={() => state.loadGeminiModels({ forceVerify: true })}
               >
-                {state.geminiModelsLoading() ? "Checking..." : "Refresh"}
+                {state.geminiModelsLoading() ? "Checking..." : "Verify"}
               </button>
               <button
                 class="chat-mini-action"
@@ -285,11 +291,12 @@ export default function AgentPromptPanel(props) {
             <textarea
               rows="3"
               value={state.chatInput()}
+              onKeyDown={handleComposerKeyDown}
               onInput={(event) => state.setChatInput(event.currentTarget.value)}
               placeholder={
                 state.activeChat()
-                  ? "Continue this analysis..."
-                  : "Start a new analysis chat..."
+                  ? "Follow up on this analysis (Ctrl+Enter to send)..."
+                  : "Ask Gemini to critique this call against live news (Ctrl+Enter to send)..."
               }
               disabled={!state.geminiKey().trim()}
             />
@@ -302,7 +309,7 @@ export default function AgentPromptPanel(props) {
                   state.geminiGenerating()
                   || !state.geminiKey().trim()
                   || !state.chatInput().trim()
-                  || !state.jobResults().length
+                  || !state.hasActiveOutput()
                 }
               >
                 {state.geminiGenerating() ? "Generating..." : "Send"}
@@ -311,7 +318,6 @@ export default function AgentPromptPanel(props) {
           </form>
         </div>
       </div>
-
     </section>
   );
 }
