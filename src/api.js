@@ -82,16 +82,22 @@ export async function listGeminiModels(key) {
     .sort((left, right) => left.id.localeCompare(right.id));
 }
 
-export async function generateGeminiContent(key, model, prompt) {
+export async function generateGeminiContent(key, model, prompt, history = []) {
   const modelId = model.replace(/^models\//, "");
+  const contents = [
+    ...history.map((message) => ({
+      role: message.role === "assistant" ? "model" : "user",
+      parts: [{ text: message.text }],
+    })),
+    {
+      role: "user",
+      parts: [{ text: prompt }],
+    },
+  ];
   return geminiRequest(key, `/models/${encodeURIComponent(modelId)}:generateContent`, {
     method: "POST",
     body: JSON.stringify({
-      contents: [
-        {
-          parts: [{ text: prompt }],
-        },
-      ],
+      contents,
       generationConfig: {
         temperature: 0.1,
         maxOutputTokens: 220,

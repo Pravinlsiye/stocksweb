@@ -10,6 +10,8 @@ const STOCKS_KEY_STORAGE = "stocksapi.key";
 const GEMINI_KEY_STORAGE = "gemini.key";
 const GEMINI_MODEL_STORAGE = "gemini.model";
 const PROMPT_SUFFIX_STORAGE = "agent.promptSuffix";
+const CHAT_HISTORY_STORAGE = "gemini.chatHistory";
+const ACTIVE_CHAT_STORAGE = "gemini.activeChat";
 
 export const DEFAULT_AGENT_PROMPT_SUFFIX = [
   "Act as a strict educational market-analysis reviewer.",
@@ -41,6 +43,23 @@ function writeStoredValue(key, value) {
     } else {
       window.localStorage.removeItem(key);
     }
+  } catch {
+    // Storage may be unavailable in private or restricted browser contexts.
+  }
+}
+
+function readChatHistory() {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(CHAT_HISTORY_STORAGE) || "[]");
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeChatHistory(chats) {
+  try {
+    window.localStorage.setItem(CHAT_HISTORY_STORAGE, JSON.stringify(chats));
   } catch {
     // Storage may be unavailable in private or restricted browser contexts.
   }
@@ -92,6 +111,11 @@ export function createStocksState() {
     cachedTokens: 0,
     totalTokens: 0,
   });
+  const [chats, setChats] = createSignal(readChatHistory());
+  const [activeChatId, setActiveChatIdSignal] = createSignal(
+    readStoredValue(ACTIVE_CHAT_STORAGE),
+  );
+  const [chatInput, setChatInput] = createSignal("");
   const [promptSuffix, setPromptSuffixSignal] = createSignal(
     readStoredValue(PROMPT_SUFFIX_STORAGE) || DEFAULT_AGENT_PROMPT_SUFFIX,
   );
@@ -122,6 +146,77 @@ export function createStocksState() {
   function resetPromptSuffix() {
     setPromptSuffixSignal(DEFAULT_AGENT_PROMPT_SUFFIX);
     writeStoredValue(PROMPT_SUFFIX_STORAGE, DEFAULT_AGENT_PROMPT_SUFFIX);
+  }
+
+  function persistChats(nextChats) {
+    setChats(nextChats);
+    writeChatHistory(nextChats);
+  }
+
+  function setActiveChatId(chatId) {
+    setActiveChatIdSignal(chatId);
+    if (chatId) {
+      writeStoredValue(ACTIVE_CHAT_STORAGE, chatId);
+    } else {
+      writeStoredValue(ACTIVE_CHAT_STORAGE, "");
+    }
+  }
+
+  function activeChat() {
+    return chats().find((chat) => chat.id === activeChatId()) || null;
+  }
+
+  function newChat() {
+    const now = new Date().toISOString();
+    const chat = {
+      id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      title: "New chat",
+      createdAt: now,
+      updatedAt: now,
+      messages: [],
+    };
+    persistChats([chat, ...chats()].slice(0, 20));
+    setActiveChatId(chat.id);
+    setChatInput("");
+    setGeminiAnswer("");
+    setGeminiSources([]);
+    setGeminiStatus("New chat started.");
+    setGeminiStatusTone("ok");
+  }
+
+  function deleteChat(chatId) {
+    const next = chats().filter((chat) => chat.id !== chatId);
+    persistChats(next);
+    if (activeChatId() === chatId) {
+      setActiveChatId(next[0]?.id || "");
+    }
+  }
+
+  function deleteMessage(chatId, messageId) {
+    const next = chats().map((chat) =>
+      chat.id === chatId
+        ? {
+            ...chat,
+            messages: chat.messages.filter((message) => message.id !== messageId),
+            updatedAt: new Date().toISOString(),
+          }
+        : chat,
+    );
+    persistChats(next);
+  }
+
+  function buildStockPrompt(suffixOverride) {
+    return [
+      "Stock-analysis response:",
+      JSON.stringify({
+        symbol: symbol(),
+        analysis_type: analysisType(),
+        results: jobResults(),
+      }, null, 2).slice(0, 16000),
+      "",
+      "Prompt instructions:",
+      suffixOverride || promptSuffix(),
+    ].join("\n");
   }
 
   async function connect(event) {
@@ -223,7 +318,7 @@ export function createStocksState() {
     }
   }
 
-  async function runGeminiPrompt(prompt) {
+  async function runGeminiPrompt(prompt, history = []) {
     const normalizedKey = geminiKey().trim();
     if (!jobResults().length) {
       setGeminiStatus("Run a stock analysis before asking Gemini.");
@@ -256,6 +351,7 @@ export function createStocksState() {
         normalizedKey,
         geminiModel(),
         prompt,
+        history,
       );
       const answer = (response.candidates || [])
         .flatMap((candidate) =>
@@ -316,7 +412,11 @@ export function createStocksState() {
       }));
       setGeminiStatus(`Response ready · ${geminiModel()}`);
       setGeminiStatusTone("ok");
-      return true;
+      return {
+        answer,
+        sources,
+        usage: lastUsage,
+      };
     } catch (error) {
       setGeminiStatus(`Gemini request failed: ${error.message}`);
       setGeminiStatusTone("bad");
@@ -342,6 +442,77 @@ export function createStocksState() {
       cachedTokens: 0,
       totalTokens: 0,
     });
+  }
+
+  async function sendChatMessage() {
+    const message = chatInput().trim();
+    if (!message) {
+      setGeminiStatus("Enter a message.");
+      setGeminiStatusTone("bad");
+      return false;
+    }
+    if (!geminiKey().trim()) {
+      setGeminiStatus("Enter a Gemini API key in Settings.");
+      setGeminiStatusTone("bad");
+      return false;
+    }
+
+    let chat = activeChat();
+    if (!chat) {
+      newChat();
+      chat = activeChat();
+    }
+
+    const now = new Date().toISOString();
+    const userMessage = {
+      id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      role: "user",
+      text: message,
+      createdAt: now,
+    };
+    const withUser = chats().map((item) =>
+      item.id === chat.id
+        ? {
+            ...item,
+            title: item.messages.length === 0 ? message.slice(0, 48) : item.title,
+            updatedAt: now,
+            messages: [...item.messages, userMessage],
+          }
+        : item,
+    );
+    persistChats(withUser);
+
+    const history = chat.messages.map((item) => ({
+      role: item.role,
+      text: item.text,
+    }));
+    const prompt = chat.messages.length === 0
+      ? `${buildStockPrompt()}\n\nUser question:\n${message}`
+      : message;
+
+    const result = await runGeminiPrompt(prompt, history);
+    if (!result) return false;
+
+    const assistantMessage = {
+      id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      role: "assistant",
+      text: result.answer,
+      sources: result.sources,
+      usage: result.usage,
+      createdAt: new Date().toISOString(),
+    };
+    const withAssistant = chats().map((item) =>
+      item.id === chat.id
+        ? {
+            ...item,
+            updatedAt: assistantMessage.createdAt,
+            messages: [...item.messages, assistantMessage],
+          }
+        : item,
+    );
+    persistChats(withAssistant);
+    setChatInput("");
+    return true;
   }
 
   async function refreshJobs() {
@@ -485,6 +656,8 @@ export function createStocksState() {
     geminiGenerating, geminiStatus, geminiStatusTone, geminiAnswer, geminiSources,
     geminiUsage, geminiSessionUsage, resetGeminiSessionUsage,
     promptSuffix, setPromptSuffix, resetPromptSuffix,
+    chats, activeChatId, activeChat, setActiveChatId,
+    chatInput, setChatInput, newChat, deleteChat, deleteMessage, sendChatMessage,
     connect, disconnect, refreshJobs, openJob, runAnalysis, addStock,
     refreshMarketData, openActivityPlaceholder: true,
     loadGeminiModels, runGeminiPrompt,
