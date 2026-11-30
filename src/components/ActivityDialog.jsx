@@ -68,7 +68,12 @@ export default function ActivityDialog(props) {
                     </span>
                     <span class="job-main">
                       <strong>{job.symbol}</strong>
-                      <span class="muted">{job.type}</span>
+                      <span class="muted">
+                        {job.type}
+                        {job.status === "running" && job.progress?.total > 0
+                          ? ` (${job.progress.completed}/${job.progress.total} | ${job.progress.percent ?? 0}%)`
+                          : ""}
+                      </span>
                     </span>
                     <span class="job-time">
                       {formatJobTime(job)}

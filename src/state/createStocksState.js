@@ -269,12 +269,19 @@ export function createStocksState() {
     }
   }
 
-  async function waitForJob(jobId, startedAt) {
+  async function waitForJob(jobId, startedAt, options = {}) {
+    const { onProgress } = options;
     for (;;) {
       const job = await apiRequest(key().trim(), `/jobs/${jobId}`);
       if (job.status === "succeeded" || job.status === "failed") return job;
       const seconds = Math.round((Date.now() - startedAt) / 1000);
-      setRunStatus(`${job.status} (${seconds}s)`);
+      const prog = job.progress;
+      if (prog && typeof prog.completed === "number" && prog.total > 0) {
+        setRunStatus(`${job.status} ${prog.completed}/${prog.total} (${prog.percent ?? 0}%)`);
+        onProgress?.(prog, seconds);
+      } else {
+        setRunStatus(`${job.status} (${seconds}s)`);
+      }
       setRunStatusTone("run");
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     }
@@ -406,16 +413,29 @@ export function createStocksState() {
         const accepted = await apiRequest(key().trim(), "/refresh", {
           method: "POST",
         });
-        job = await waitForJob(accepted.id, Date.now());
+        job = await waitForJob(accepted.id, Date.now(), {
+          onProgress: (prog, seconds) => {
+            const cur = prog.current_symbol ? ` (${prog.current_symbol})` : "";
+            setRunHint(
+              `Refreshing all NSE symbols: ${prog.completed}/${prog.total}${cur} - ${prog.updated ?? 0} updated (${seconds}s)...`,
+            );
+          },
+        });
       }
       if (job.status === "succeeded") {
         const result = job.results?.[0]?.data;
         const updated = result?.updated?.length ?? 0;
+        const healed = result?.duplicates_healed ?? 0;
+        const healedSuffix = healed > 0 ? `, ${healed} duplicate rows cleaned` : "";
         if (scoped) {
           const bars = result?.updated?.[0]?.new_bars ?? 0;
-          setRunHint(bars > 0 ? `Updated ${scoped} (+${bars} new bars).` : `${scoped} is already up to date.`);
+          setRunHint(
+            bars > 0
+              ? `Updated ${scoped} (+${bars} new bars${healedSuffix}).`
+              : `${scoped} is already up to date${healedSuffix}.`,
+          );
         } else {
-          setRunHint(`Refresh complete (${updated} symbols updated).`);
+          setRunHint(`Refresh complete (${updated} symbols updated${healedSuffix}).`);
         }
         setRunHintTone("ok");
         void refreshCatalog();

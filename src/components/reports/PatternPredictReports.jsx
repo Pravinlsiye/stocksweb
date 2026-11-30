@@ -264,16 +264,21 @@ export function PredictReport(props) {
 
 export function RefreshReport(props) {
   const d = props.data;
+  const rows = [
+    ["Updated symbols", String((d.updated || []).length)],
+    ["Already current", String((d.unchanged || []).length)],
+    ["Failed symbols", String((d.failed || []).length)],
+  ];
+  if (typeof d.duplicates_healed === "number") {
+    rows.push(["Duplicate rows healed", String(d.duplicates_healed)]);
+  }
+  if (typeof d.verified_duplicate_free === "boolean") {
+    rows.push(["CSV duplicate check", d.verified_duplicate_free ? "Clean (0 duplicates)" : "Check failed symbols"]);
+  }
   return (
     <div class="report-columns one-col">
       <Pane title={`CSV sync summary (${d.scope || "ALL"})`} wide>
-        <Kv
-          rows={[
-            ["Updated symbols", String((d.updated || []).length)],
-            ["Already current", String((d.unchanged || []).length)],
-            ["Failed symbols", String((d.failed || []).length)],
-          ]}
-        />
+        <Kv rows={rows} />
       </Pane>
     </div>
   );
