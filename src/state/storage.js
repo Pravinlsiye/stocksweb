@@ -2,6 +2,7 @@ import { DEFAULT_GEMINI_MODEL, isSupportedGeminiModelId } from "../api/geminiCli
 
 export const POLL_MS = 2000;
 export const DEFAULT_MONITOR_INTERVAL_SEC = 10;
+export const DEFAULT_SCANNER_INTERVAL_SEC = 15;
 export const DEFAULT_DOCUMENT_TITLE = "StocksWeb";
 
 export const STOCKS_KEY_STORAGE = "stocksapi.key";
@@ -15,6 +16,7 @@ export const THEME_STORAGE = "stocksweb.theme";
 export const RECENT_SYMBOLS_STORAGE = "stocksweb.recentSymbols";
 export const TRACKED_POSITIONS_STORAGE = "stocksweb.trackedPositions";
 export const MONITOR_SOUND_STORAGE = "stocksweb.monitorSound";
+export const SCANNER_FILTERS_STORAGE = "stocksweb.scannerFilters.v1";
 
 export const DEFAULT_QUICK_SYMBOLS = [
   "NIFTY 50",

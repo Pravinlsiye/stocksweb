@@ -47,6 +47,20 @@
     color: var(--ink);
     border-color: var(--accent);
   }
+
+  .scanner-tab:hover:not(.active) {
+    border-color: var(--accent);
+    color: var(--ink);
+  }
+
+  .scanner-table tbody tr:hover {
+    background: var(--surface-2);
+  }
+
+  .scanner-symbol-link:hover,
+  .scanner-sort-btn:hover {
+    color: var(--accent-strong);
+  }
 }
 
 @media (max-width: 900px) {
@@ -62,6 +76,14 @@
 
   .analysis-controls {
     grid-template-columns: 1fr 180px;
+  }
+
+  .scanner-filter-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .scanner-filter-actions {
+    grid-column: 1 / -1;
   }
 
   .run-button {
@@ -117,6 +139,23 @@
 
   .position-form {
     grid-template-columns: 1fr;
+  }
+
+  .scanner-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .scanner-filter-actions {
+    flex-wrap: wrap;
+  }
+
+  .scanner-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .scanner-tab {
+    flex: 0 0 auto;
   }
 
   .monitor-stale-banner {
@@ -207,6 +246,7 @@
   .icon-button:active:not(:disabled),
   .button:active:not(:disabled),
   .symbol-chip:active:not(:disabled),
+  .scanner-tab:active:not(:disabled),
   .show-key-button:active:not(:disabled),
   .close-button:active:not(:disabled),
   .chat-mini-action:active:not(:disabled) {

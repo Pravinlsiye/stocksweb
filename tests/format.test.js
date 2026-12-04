@@ -182,3 +182,127 @@ test("createStocksState aborts in-flight symbol request on rapid switch, forward
     globalThis.fetch = realFetch;
   }
 });
+
+test("scanner mode runs without a stock symbol, aborts stale tab scans, and hands off unlisted NSE movers to 1m monitor", async () => {
+  const realFetch = globalThis.fetch;
+  let abortedBurstScan = false;
+  let resolveBurstScan;
+  const scannerBodies = [];
+  const monitorBodies = [];
+
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    if (u.endsWith("/symbols")) {
+      return new Response(JSON.stringify(["RELIANCE"]), { status: 200 });
+    }
+    if (u.endsWith("/stocks")) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (u.endsWith("/health")) {
+      return new Response(JSON.stringify({ status: "ok", market_status: "OPEN" }), { status: 200 });
+    }
+    if (u.includes("/jobs")) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (u.endsWith("/scanner")) {
+      const parsed = JSON.parse(opts.body || "{}");
+      scannerBodies.push(parsed);
+      if (parsed.category === "burst_1m") {
+        opts.signal?.addEventListener("abort", () => {
+          abortedBurstScan = true;
+        });
+        return await new Promise((resolve, reject) => {
+          resolveBurstScan = () =>
+            resolve(
+              new Response(
+                JSON.stringify({
+                  kind: "scanner",
+                  category: "burst_1m",
+                  market_open: false,
+                  candidate_count: 1,
+                  top_picks: [],
+                  items: [{ symbol: "PARAS", ltp: 1546.3, chg_1m_rs: 8.4 }],
+                }),
+                { status: 200 },
+              ),
+            );
+          opts.signal?.addEventListener("abort", () => {
+            const err = new Error("Aborted");
+            err.name = "AbortError";
+            reject(err);
+          });
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          kind: "scanner",
+          category: parsed.category,
+          market_open: false,
+          candidate_count: 2,
+          top_picks: [{ symbol: "KSHINTL", ltp: 1123.2, call: { action: "SELL SHORT", confidence: 76 } }],
+          items: [{ symbol: "KSHINTL", ltp: 1123.2, chg_1m_rs: -6.5 }],
+        }),
+        { status: 200 },
+      );
+    }
+    if (u.endsWith("/monitor")) {
+      const parsed = JSON.parse(opts.body || "{}");
+      monitorBodies.push(parsed);
+      return new Response(
+        JSON.stringify({
+          kind: "monitor",
+          symbol: parsed.symbol,
+          market_open: false,
+          granularity: "1m",
+          micro: { ltp: 1123.2 },
+          entry_radar: { action: "ENTER SHORT", stop_loss: 1132.0, side: "SHORT" },
+        }),
+        { status: 200 },
+      );
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  try {
+    await createRoot(async (dispose) => {
+      const state = createStocksState();
+      state.setScannerIntervalSec(0);
+      state.setMonitorIntervalSec(0);
+      state.setKey("test-key");
+      await state.connect();
+
+      // Clear symbol completely - scanner mode must NOT require a stock name
+      state.setSymbol("");
+      state.setAnalysisType("scanner");
+      // Switching to scanner auto-starts burst_1m with min_1m_rs = 5
+      assert.equal(scannerBodies.length, 1);
+      assert.equal(scannerBodies[0].category, "burst_1m");
+      assert.equal(scannerBodies[0].min_1m_rs, 5);
+
+      // Rapidly switch category to losers while burst_1m is still in flight
+      state.selectScannerCategory("losers");
+      if (resolveBurstScan) resolveBurstScan();
+      await new Promise((r) => setTimeout(r, 15));
+
+      assert.equal(abortedBurstScan, true);
+      assert.equal(state.scannerData()?.category, "losers");
+      assert.equal(scannerBodies[1].min_1m_rs, null);
+
+      // 1-click handoff of unlisted NSE stock (KSHINTL) into 1-minute monitor
+      state.openSymbolFromScanner("KSHINTL");
+      await new Promise((r) => setTimeout(r, 15));
+
+      assert.equal(state.analysisType(), "monitor");
+      assert.equal(state.symbol(), "KSHINTL");
+      assert.equal(monitorBodies.length, 1);
+      assert.equal(monitorBodies[0].symbol, "KSHINTL");
+      assert.equal(monitorBodies[0].allow_unlisted, true);
+      assert.equal(state.monitorData()?.symbol, "KSHINTL");
+
+      state.dispose();
+      dispose();
+    });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

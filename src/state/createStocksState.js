@@ -2,6 +2,7 @@ import { createMemo, createSignal } from "solid-js";
 import { apiRequest, getStocksApiBaseUrl } from "../api/stocksClient.js";
 import { createGeminiSlice } from "./geminiSlice.js";
 import { createMonitorSlice } from "./monitorSlice.js";
+import { createScannerSlice } from "./scannerSlice.js";
 import {
   DEFAULT_AGENT_PROMPT_SUFFIX,
   DEFAULT_QUICK_SYMBOLS,
@@ -73,17 +74,30 @@ export function createStocksState() {
     setJobError,
   });
 
-  const hasActiveOutput = createMemo(() =>
-    analysisType() === "monitor"
-      ? Boolean(monitor.monitorData())
-      : jobResults().length > 0,
-  );
+  const scanner = createScannerSlice({
+    key,
+    analysisType,
+    setAnalysisType,
+    setIsRunning,
+    setRunStatus,
+    setRunStatusTone,
+    setRunHint,
+    setRunHintTone,
+    setJobError,
+  });
+
+  const hasActiveOutput = createMemo(() => {
+    if (analysisType() === "monitor") return Boolean(monitor.monitorData());
+    if (analysisType() === "scanner") return Boolean(scanner.scannerData());
+    return jobResults().length > 0;
+  });
 
   const gemini = createGeminiSlice({
     symbol,
     analysisType,
     jobResults,
     monitorData: monitor.monitorData,
+    scannerData: scanner.scannerData,
     hasActiveOutput,
   });
 
@@ -134,7 +148,13 @@ export function createStocksState() {
     if (nextMode !== "monitor") {
       monitor.stopMonitorLoop();
     }
+    if (nextMode !== "scanner") {
+      scanner.stopScannerLoop();
+    }
     setAnalysisType(nextMode);
+    if (nextMode === "scanner" && connected() && !scanner.scannerData()) {
+      void scanner.startScannerLoop();
+    }
   }
 
   async function refreshCatalog(apiKey = key().trim()) {
@@ -201,6 +221,7 @@ export function createStocksState() {
 
   function disconnect() {
     monitor.resetMonitorData();
+    scanner.resetScannerData();
     setKey("");
     setShowKey(false);
     setSymbols([]);
@@ -255,6 +276,7 @@ export function createStocksState() {
     try {
       const job = await apiRequest(key().trim(), `/jobs/${jobId}`);
       monitor.stopMonitorLoop();
+      scanner.stopScannerLoop();
       if (job.symbol && job.symbol !== "ALL") setSymbol(job.symbol);
       if (job.type === "intraday" || job.type === "predict") setAnalysisType(job.type);
       setRunStatus(job.status);
@@ -289,12 +311,19 @@ export function createStocksState() {
 
   async function runAnalysis(event) {
     event?.preventDefault();
+    if (analysisType() === "scanner") {
+      monitor.stopMonitorLoop();
+      await scanner.startScannerLoop();
+      return;
+    }
     if (analysisType() === "monitor") {
+      scanner.stopScannerLoop();
       await monitor.startMonitorLoop();
       return;
     }
     if (isRunning()) return;
     monitor.stopMonitorLoop();
+    scanner.stopScannerLoop();
     const normalized = symbol().trim().toUpperCase();
     if (!symbols().includes(normalized)) {
       setRunHint(`"${normalized || "Symbol"}" is not in the available list.`);
@@ -452,6 +481,49 @@ export function createStocksState() {
     }
   }
 
+  function openSymbolFromScanner(targetSymbol) {
+    const normalized = String(targetSymbol || "").trim().toUpperCase();
+    if (!normalized) return;
+    scanner.stopScannerLoop();
+    setSymbol(normalized);
+    setAnalysisType("monitor");
+    void monitor.startMonitorLoop({ overrideSymbol: normalized, allowUnlisted: true });
+  }
+
+  async function saveScannerSymbolToWatchlist(targetSymbol) {
+    const normalized = String(targetSymbol || "").trim().toUpperCase();
+    if (!normalized || symbols().includes(normalized)) return true;
+    setRunHint(`Adding ${normalized} 5m history to watchlist...`);
+    setRunHintTone("");
+    try {
+      const stock = await apiRequest(key().trim(), "/stocks", {
+        method: "POST",
+        body: JSON.stringify({ symbol: normalized }),
+      });
+      setSymbols((current) => [...new Set([...current, stock.symbol])].sort());
+      rememberSymbol(stock.symbol);
+      setRunHint(`Saved ${stock.symbol} to CSV watchlist (${stock.bars} bars).`);
+      setRunHintTone("ok");
+      void refreshCatalog();
+      return true;
+    } catch (error) {
+      if (error?.status === 409) {
+        setSymbols((current) => [...new Set([...current, normalized])].sort());
+        setRunHint(`${normalized} is already in your watchlist.`);
+        setRunHintTone("ok");
+        return true;
+      }
+      setRunHint(`Could not add ${normalized}: ${error.message}`);
+      setRunHintTone("bad");
+      return false;
+    }
+  }
+
+  function disposeAll() {
+    monitor.dispose();
+    scanner.disposeScanner();
+  }
+
   return {
     theme, setTheme, cycleTheme,
     key, setKey, showKey, setShowKey,
@@ -478,7 +550,22 @@ export function createStocksState() {
     clearTrackedPosition: monitor.clearTrackedPosition,
     refreshMonitorNow: monitor.refreshMonitorNow,
     stopMonitorLoop: monitor.stopMonitorLoop,
-    dispose: monitor.dispose,
+    scannerData: scanner.scannerData,
+    scannerFilters: scanner.scannerFilters,
+    updateScannerFilters: scanner.updateScannerFilters,
+    selectScannerCategory: scanner.selectScannerCategory,
+    resetScannerFilters: scanner.resetScannerFilters,
+    scannerIntervalSec: scanner.scannerIntervalSec,
+    setScannerIntervalSec: scanner.setScannerIntervalSec,
+    scannerPausedReason: scanner.scannerPausedReason,
+    scannerRefreshError: scanner.scannerRefreshError,
+    lastScannerSuccessAt: scanner.lastScannerSuccessAt,
+    startScannerLoop: scanner.startScannerLoop,
+    refreshScannerNow: scanner.refreshScannerNow,
+    stopScannerLoop: scanner.stopScannerLoop,
+    openSymbolFromScanner,
+    saveScannerSymbolToWatchlist,
+    dispose: disposeAll,
     geminiKey: gemini.geminiKey,
     setGeminiKey: gemini.setGeminiKey,
     showGeminiKey: gemini.showGeminiKey,

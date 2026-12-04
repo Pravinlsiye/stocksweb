@@ -1,6 +1,7 @@
 import { For, Show } from "solid-js";
 import JobReports from "./JobReports";
 import LiveMonitorReport from "./LiveMonitorReport";
+import MarketScannerReport from "./MarketScannerReport";
 import AgentPromptPanel from "./AgentPromptPanel";
 
 function AnalysisSkeleton(props) {
@@ -36,12 +37,17 @@ function AnalysisSkeleton(props) {
 export default function ResultsSection(props) {
   const state = props.state;
   const isMonitorMode = () => state.analysisType() === "monitor";
+  const isScannerMode = () => state.analysisType() === "scanner";
 
   return (
     <section class="results-section" aria-labelledby="resultsHeading">
       <div class="section-heading results-heading">
         <h2 id="resultsHeading">
-          {isMonitorMode() ? "Live stock monitor" : "Analysis output"}
+          {isScannerMode()
+            ? "NSE market movers & intraday calls"
+            : isMonitorMode()
+              ? "Live stock monitor"
+              : "Analysis output"}
         </h2>
         <Show when={state.isRunning() && state.hasActiveOutput()}>
           <span class="badge run">Updating ({state.runStatus()})</span>
@@ -49,57 +55,62 @@ export default function ResultsSection(props) {
       </div>
 
       <Show
-        when={!state.isRunning() || state.hasActiveOutput()}
-        fallback={<AnalysisSkeleton status={state.runStatus()} />}
+        when={!isScannerMode()}
+        fallback={<MarketScannerReport state={state} />}
       >
         <Show
-          when={
-            isMonitorMode()
-              ? Boolean(state.monitorData())
-              : Boolean(state.jobResults().length || state.jobError())
-          }
-          fallback={
-            <div class="results-empty">
-              <div class="empty-state">
-                <p class="empty-title">
-                  {isMonitorMode() ? "Live monitor is idle" : "No report loaded yet"}
-                </p>
-                <p class="empty-copy">
-                  {isMonitorMode()
-                    ? "Pick an NSE symbol and start the 1-minute monitor for 5-15m horizon forecasts, Entry Radar, and live Exit tracking."
-                    : "Choose an NSE symbol above and run an intraday call or next-session prediction."}
-                </p>
-                <Show when={state.quickSymbols().length}>
-                  <div class="empty-quick-actions">
-                    <For each={state.quickSymbols().slice(0, 4)}>
-                      {(sym) => (
-                        <button
-                          type="button"
-                          class="symbol-chip"
-                          onClick={() => {
-                            state.setSymbol(sym);
-                            void state.runAnalysis();
-                          }}
-                        >
-                          {isMonitorMode() ? `Monitor ${sym}` : `Analyze ${sym}`}
-                        </button>
-                      )}
-                    </For>
-                  </div>
-                </Show>
-              </div>
-            </div>
-          }
+          when={!state.isRunning() || state.hasActiveOutput()}
+          fallback={<AnalysisSkeleton status={state.runStatus()} />}
         >
           <Show
-            when={isMonitorMode()}
+            when={
+              isMonitorMode()
+                ? Boolean(state.monitorData())
+                : Boolean(state.jobResults().length || state.jobError())
+            }
             fallback={
-              <div class="reports-stack">
-                <JobReports results={state.jobResults()} error={state.jobError()} />
+              <div class="results-empty">
+                <div class="empty-state">
+                  <p class="empty-title">
+                    {isMonitorMode() ? "Live monitor is idle" : "No report loaded yet"}
+                  </p>
+                  <p class="empty-copy">
+                    {isMonitorMode()
+                      ? "Pick an NSE symbol and start the 1-minute monitor for 5-15m horizon forecasts, Entry Radar, and live Exit tracking."
+                      : "Choose an NSE symbol above and run an intraday call or next-session prediction."}
+                  </p>
+                  <Show when={state.quickSymbols().length}>
+                    <div class="empty-quick-actions">
+                      <For each={state.quickSymbols().slice(0, 4)}>
+                        {(sym) => (
+                          <button
+                            type="button"
+                            class="symbol-chip"
+                            onClick={() => {
+                              state.setSymbol(sym);
+                              void state.runAnalysis();
+                            }}
+                          >
+                            {isMonitorMode() ? `Monitor ${sym}` : `Analyze ${sym}`}
+                          </button>
+                        )}
+                      </For>
+                    </div>
+                  </Show>
+                </div>
               </div>
             }
           >
-            <LiveMonitorReport state={state} />
+            <Show
+              when={isMonitorMode()}
+              fallback={
+                <div class="reports-stack">
+                  <JobReports results={state.jobResults()} error={state.jobError()} />
+                </div>
+              }
+            >
+              <LiveMonitorReport state={state} />
+            </Show>
           </Show>
         </Show>
       </Show>

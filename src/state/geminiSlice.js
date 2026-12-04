@@ -29,6 +29,7 @@ export function createGeminiSlice(deps) {
     analysisType,
     jobResults,
     monitorData,
+    scannerData,
     hasActiveOutput,
   } = deps;
 
@@ -157,11 +158,21 @@ export function createGeminiSlice(deps) {
               position_advisor: monitorData().position_advisor,
             },
           }
-        : {
-            symbol: symbol(),
-            analysis_type: analysisType(),
-            results: jobResults(),
-          };
+        : analysisType() === "scanner" && scannerData?.()
+          ? {
+              analysis_type: "scanner",
+              category: scannerData().category,
+              generated_at: scannerData().generated_at,
+              market_open: scannerData().market_open,
+              filters: scannerData().filters,
+              top_picks: scannerData().top_picks,
+              movers: (scannerData().items || []).slice(0, 12),
+            }
+          : {
+              symbol: symbol(),
+              analysis_type: analysisType(),
+              results: jobResults(),
+            };
     return [
       "Stock-analysis response:",
       JSON.stringify(payload, null, 2).slice(0, 16000),

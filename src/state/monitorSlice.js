@@ -72,6 +72,7 @@ export function createMonitorSlice(deps) {
   let monitorLoopActive = false;
   let monitorAbortController = null;
   let monitorRequestSeq = 0;
+  const approvedUnlistedSymbols = new Set();
 
   const activeTrackedPosition = createMemo(() => {
     const current = (monitorData()?.symbol || symbol()).trim().toUpperCase();
@@ -258,9 +259,14 @@ export function createMonitorSlice(deps) {
   }
 
   async function fetchMonitorSnapshot(options = {}) {
-    const { overrideSymbol, overridePosition } = options;
+    const { overrideSymbol, overridePosition, allowUnlisted = false } = options;
     const normalized = (overrideSymbol || symbol()).trim().toUpperCase();
-    if (!symbols().includes(normalized)) {
+    if (allowUnlisted && /^[A-Z0-9&-]{1,20}$/.test(normalized)) {
+      approvedUnlistedSymbols.add(normalized);
+    }
+    const isListed = symbols().includes(normalized);
+    const isUnlistedAllowed = !isListed && approvedUnlistedSymbols.has(normalized);
+    if (!isListed && !isUnlistedAllowed) {
       setRunHint(`"${normalized || "Symbol"}" is not in the available list.`);
       setRunHintTone("bad");
       return false;
@@ -284,24 +290,29 @@ export function createMonitorSlice(deps) {
         ? overridePosition
         : trackedPositions()[normalized] || null;
 
+    const payload = {
+      symbol: normalized,
+      quantity: pos?.quantity || 100,
+      position: pos
+        ? {
+            side: pos.side,
+            entry_price: pos.entry_price,
+            quantity: pos.quantity || 100,
+            tracked_at: pos.tracked_at || null,
+            initial_sl: pos.initial_sl || null,
+          }
+        : null,
+    };
+    if (isUnlistedAllowed) {
+      payload.allow_unlisted = true;
+    }
+
     const startedAt = Date.now();
     try {
       const report = await apiRequest(key().trim(), "/monitor", {
         method: "POST",
         signal: controller?.signal,
-        body: JSON.stringify({
-          symbol: normalized,
-          quantity: pos?.quantity || 100,
-          position: pos
-            ? {
-                side: pos.side,
-                entry_price: pos.entry_price,
-                quantity: pos.quantity || 100,
-                tracked_at: pos.tracked_at || null,
-                initial_sl: pos.initial_sl || null,
-              }
-            : null,
-        }),
+        body: JSON.stringify(payload),
       });
       if (
         reqSeq !== monitorRequestSeq
@@ -348,9 +359,9 @@ export function createMonitorSlice(deps) {
     }
   }
 
-  function startMonitorLoop() {
+  function startMonitorLoop(options = {}) {
     monitorLoopActive = true;
-    return fetchMonitorSnapshot();
+    return fetchMonitorSnapshot(options);
   }
 
   function setMonitorIntervalSec(nextSec) {
