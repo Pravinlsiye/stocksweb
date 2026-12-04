@@ -11,6 +11,8 @@ const CATEGORIES = [
   { id: "active_volume", label: "Most Active by Volume" },
 ];
 
+const PAGE_SIZE_OPTIONS = [10, 15, 25, 50];
+
 function callBadgeTone(call) {
   if (!call?.action) return "";
   const act = call.action.toUpperCase();
@@ -23,7 +25,7 @@ function callBadgeTone(call) {
 
 function formatPrice(value) {
   const n = Number(value);
-  return Number.isFinite(n) ? `\u20B9${num(n, 2)}` : "-";
+  return Number.isFinite(n) ? `₹${num(n, 2)}` : "-";
 }
 
 function formatSignedDelta(value, digits = 1) {
@@ -33,30 +35,46 @@ function formatSignedDelta(value, digits = 1) {
 }
 
 function formatSignedRupee(value) {
-  const num = Number(value);
-  if (!Number.isFinite(num)) return "-";
-  const sign = num > 0 ? "+" : num < 0 ? "-" : "";
-  return `${sign}\u20B9${Math.abs(num).toLocaleString("en-IN", {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "-";
+  const sign = n > 0 ? "+" : n < 0 ? "-" : "";
+  return `${sign}₹${Math.abs(n).toLocaleString("en-IN", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
 }
 
 function formatTurnover(cr) {
-  const num = Number(cr);
-  if (!Number.isFinite(num) || num <= 0) return "-";
-  if (num >= 100) return `\u20B9${num.toFixed(0)} Cr`;
-  if (num >= 10) return `\u20B9${num.toFixed(1)} Cr`;
-  return `\u20B9${num.toFixed(2)} Cr`;
+  const n = Number(cr);
+  if (!Number.isFinite(n) || n <= 0) return "-";
+  if (n >= 100) return `₹${n.toFixed(0)} Cr`;
+  if (n >= 10) return `₹${n.toFixed(1)} Cr`;
+  return `₹${n.toFixed(2)} Cr`;
 }
 
 function formatCompactVolume(vol) {
-  const num = Number(vol);
-  if (!Number.isFinite(num) || num <= 0) return "-";
-  if (num >= 1e7) return `${(num / 1e7).toFixed(2)} Cr sh`;
-  if (num >= 1e5) return `${(num / 1e5).toFixed(2)} L sh`;
-  if (num >= 1e3) return `${(num / 1e3).toFixed(1)}K sh`;
-  return `${Math.round(num)} sh`;
+  const n = Number(vol);
+  if (!Number.isFinite(n) || n <= 0) return "-";
+  if (n >= 1e7) return `${(n / 1e7).toFixed(2)} Cr sh`;
+  if (n >= 1e5) return `${(n / 1e5).toFixed(2)} L sh`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K sh`;
+  return `${Math.round(n)} sh`;
+}
+
+function buildPageWindow(current, total) {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, idx) => idx + 1);
+  }
+  const pages = [1];
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+  if (start > 2) pages.push("ellipsis-start");
+  for (let p = start; p <= end; p += 1) {
+    pages.push(p);
+  }
+  if (end < total - 1) pages.push("ellipsis-end");
+  pages.push(total);
+  return pages;
 }
 
 export default function MarketScannerReport(props) {
@@ -71,6 +89,7 @@ export default function MarketScannerReport(props) {
   const [minChgPct, setMinChgPct] = createSignal(filters().minChgPct);
   const [maxChgPct, setMaxChgPct] = createSignal(filters().maxChgPct);
   const [sortState, setSortState] = createSignal({ field: "default", dir: "desc" });
+  const [currentPage, setCurrentPage] = createSignal(1);
 
   createEffect(() => {
     const f = filters();
@@ -83,6 +102,7 @@ export default function MarketScannerReport(props) {
 
   function applyDraftFilters(event) {
     event?.preventDefault();
+    setCurrentPage(1);
     state.updateScannerFilters(
       {
         min1mRs: min1mRs().trim(),
@@ -96,10 +116,12 @@ export default function MarketScannerReport(props) {
   }
 
   function applyPreset(patch) {
+    setCurrentPage(1);
     state.updateScannerFilters(patch, { autoFetch: true });
   }
 
   function toggleSort(field) {
+    setCurrentPage(1);
     setSortState((prev) => {
       if (prev.field !== field) {
         return { field, dir: field === "symbol" ? "asc" : "desc" };
@@ -109,10 +131,17 @@ export default function MarketScannerReport(props) {
     });
   }
 
+  function changePageSize(nextSize) {
+    const size = Number(nextSize);
+    if (!PAGE_SIZE_OPTIONS.includes(size)) return;
+    setCurrentPage(1);
+    state.updateScannerFilters({ pageSize: size }, { autoFetch: false });
+  }
+
   function sortIndicator(field) {
     const cur = sortState();
-    if (cur.field !== field) return "\u2195";
-    return cur.dir === "asc" ? "\u2191" : "\u2193";
+    if (cur.field !== field) return "↕";
+    return cur.dir === "asc" ? "↑" : "↓";
   }
 
   function ariaSortFor(field) {
@@ -147,6 +176,29 @@ export default function MarketScannerReport(props) {
     });
     return copy;
   });
+
+  const pageSize = () => Number(filters().pageSize) || 10;
+  const totalItems = () => sortedItems().length;
+  const totalPages = createMemo(() => Math.max(1, Math.ceil(totalItems() / pageSize())));
+
+  // Clamp active page if live poll returns fewer rows without resetting page 2+ back to page 1
+  createEffect(() => {
+    const maxPage = totalPages();
+    if (currentPage() > maxPage) {
+      setCurrentPage(maxPage);
+    }
+  });
+
+  const safePage = () => Math.min(Math.max(1, currentPage()), totalPages());
+  const rangeStart = () => (totalItems() === 0 ? 0 : (safePage() - 1) * pageSize() + 1);
+  const rangeEnd = () => Math.min(totalItems(), safePage() * pageSize());
+
+  const pagedItems = createMemo(() => {
+    const startIdx = (safePage() - 1) * pageSize();
+    return sortedItems().slice(startIdx, startIdx + pageSize());
+  });
+
+  const pageTokens = createMemo(() => buildPageWindow(safePage(), totalPages()));
 
   const pauseLabel = () => {
     const reason = state.scannerPausedReason();
@@ -188,10 +240,12 @@ export default function MarketScannerReport(props) {
               {data().market_open ? "NSE Live" : "Market Closed"}
             </span>
             <span class="muted small monitor-cadence-note">
-              {data().items?.length || 0} shown
-              {isNum(data().total_candidates) ? ` of ${data().total_candidates} matched` : ""}
-              {state.lastScannerSuccessAt() ? ` \u00b7 ${state.lastScannerSuccessAt()}` : ""}
-              {pauseLabel() ? ` \u00b7 ${pauseLabel()}` : ""}
+              {totalItems() > 0 ? `${rangeStart()}-${rangeEnd()} of ${totalItems()} movers` : "0 movers"}
+              {isNum(data().total_candidates) && data().total_candidates > totalItems()
+                ? ` (${data().total_candidates} matched)`
+                : ""}
+              {state.lastScannerSuccessAt() ? ` · ${state.lastScannerSuccessAt()}` : ""}
+              {pauseLabel() ? ` · ${pauseLabel()}` : ""}
             </span>
           </Show>
         </div>
@@ -233,6 +287,7 @@ export default function MarketScannerReport(props) {
                 class={`scanner-tab ${active() ? "active" : ""}`}
                 onClick={() => {
                   setSortState({ field: "default", dir: "desc" });
+                  setCurrentPage(1);
                   state.selectScannerCategory(cat.id);
                 }}
               >
@@ -310,9 +365,10 @@ export default function MarketScannerReport(props) {
               type="button"
               class={`button secondary-button compact-button scanner-toggle-btn ${filters().onlyActionable ? "active" : ""}`}
               aria-pressed={filters().onlyActionable}
-              onClick={() =>
-                state.updateScannerFilters({ onlyActionable: !filters().onlyActionable })
-              }
+              onClick={() => {
+                setCurrentPage(1);
+                state.updateScannerFilters({ onlyActionable: !filters().onlyActionable });
+              }}
             >
               {filters().onlyActionable ? "Calls only: ON" : "Calls only"}
             </button>
@@ -326,7 +382,10 @@ export default function MarketScannerReport(props) {
             <button
               type="button"
               class="button secondary-button compact-button"
-              onClick={() => state.resetScannerFilters()}
+              onClick={() => {
+                setCurrentPage(1);
+                state.resetScannerFilters();
+              }}
             >
               Reset
             </button>
@@ -394,7 +453,7 @@ export default function MarketScannerReport(props) {
           <div class="scanner-section-bar">
             <span class="pane-title">Top intraday calls (where to take)</span>
             <span class="muted small">
-              Snapped to NSE Rs 0.05 ticks \u00b7 Click Monitor 1m for live tape &amp; exit tracking
+              Snapped to NSE Rs 0.05 ticks · Click Monitor 1m for live tape &amp; exit tracking
             </span>
           </div>
           <div class="scanner-picks-grid">
@@ -412,7 +471,7 @@ export default function MarketScannerReport(props) {
                         </span>
                       </div>
                       <span class={`badge ${callBadgeTone(call())}`}>
-                        {call().action} \u00b7 {call().confidence}%
+                        {call().action}{call().confidence ? ` · ${call().confidence}%` : ""}
                       </span>
                     </div>
 
@@ -421,13 +480,13 @@ export default function MarketScannerReport(props) {
                         <span class={pick.chg_1m_rs >= 0 ? "up" : "down"}>
                           1m {formatSignedRupee(pick.chg_1m_rs)}
                         </span>
-                        <span class="muted">\u00b7</span>
+                        <span class="muted">·</span>
                       </Show>
                       <span class={isUp() ? "up" : "down"}>
                         Day {pct(pick.chg_pct)}
                       </span>
                       <Show when={pick.rvol_pace}>
-                        <span class="muted">\u00b7</span>
+                        <span class="muted">·</span>
                         <span class="muted">RVOL {pick.rvol_pace}x</span>
                       </Show>
                     </div>
@@ -479,7 +538,7 @@ export default function MarketScannerReport(props) {
         }
       >
         <Show
-          when={sortedItems().length > 0}
+          when={totalItems() > 0}
           fallback={
             <div class="scanner-empty">
               <p class="empty-title">No stocks matched your current filters</p>
@@ -501,7 +560,10 @@ export default function MarketScannerReport(props) {
                 <button
                   type="button"
                   class="button secondary-button compact-button"
-                  onClick={() => state.resetScannerFilters()}
+                  onClick={() => {
+                    setCurrentPage(1);
+                    state.resetScannerFilters();
+                  }}
                 >
                   Reset filters
                 </button>
@@ -557,7 +619,7 @@ export default function MarketScannerReport(props) {
                 </tr>
               </thead>
               <tbody>
-                <For each={sortedItems()}>
+                <For each={pagedItems()}>
                   {(row) => {
                     const isDayUp = () => (row.chg_rs ?? 0) >= 0;
                     const has1m = () => row.chg_1m_rs !== null && row.chg_1m_rs !== undefined;
@@ -600,7 +662,7 @@ export default function MarketScannerReport(props) {
                             <div class="muted small">
                               {pct(row.chg_1m_pct)}
                               <Show when={row.chg_5m_rs !== null && row.chg_5m_rs !== undefined}>
-                                {` \u00b7 5m ${formatSignedDelta(row.chg_5m_rs, 1)}`}
+                                {` · 5m ${formatSignedDelta(row.chg_5m_rs, 1)}`}
                               </Show>
                             </div>
                           </Show>
@@ -689,6 +751,64 @@ export default function MarketScannerReport(props) {
               </tbody>
             </table>
           </div>
+
+          <nav class="scanner-pagination" aria-label="Market movers pagination">
+            <div class="scanner-page-summary">
+              <span>
+                Showing <strong>{rangeStart()}-{rangeEnd()}</strong> of <strong>{totalItems()}</strong>
+              </span>
+              <div class="scanner-page-size">
+                <label for="scannerPageSize">Rows</label>
+                <select
+                  id="scannerPageSize"
+                  class="monitor-interval-select scanner-page-select"
+                  value={String(pageSize())}
+                  onChange={(e) => changePageSize(e.currentTarget.value)}
+                >
+                  <For each={PAGE_SIZE_OPTIONS}>
+                    {(opt) => <option value={String(opt)}>{opt} / page</option>}
+                  </For>
+                </select>
+              </div>
+            </div>
+
+            <div class="scanner-page-controls">
+              <button
+                type="button"
+                class="scanner-page-btn"
+                disabled={safePage() <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              >
+                Prev
+              </button>
+              <For each={pageTokens()}>
+                {(token) =>
+                  typeof token === "number" ? (
+                    <button
+                      type="button"
+                      class={`scanner-page-btn num ${token === safePage() ? "active" : ""}`}
+                      aria-current={token === safePage() ? "page" : undefined}
+                      onClick={() => setCurrentPage(token)}
+                    >
+                      {token}
+                    </button>
+                  ) : (
+                    <span class="scanner-page-ellipsis" aria-hidden="true">
+                      ...
+                    </span>
+                  )
+                }
+              </For>
+              <button
+                type="button"
+                class="scanner-page-btn"
+                disabled={safePage() >= totalPages()}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages(), p + 1))}
+              >
+                Next
+              </button>
+            </div>
+          </nav>
         </Show>
       </Show>
     </article>

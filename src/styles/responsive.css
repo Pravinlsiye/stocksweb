@@ -61,6 +61,11 @@
   .scanner-sort-btn:hover {
     color: var(--accent-strong);
   }
+
+  .scanner-page-btn:hover:not(:disabled):not(.active) {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
 }
 
 @media (max-width: 900px) {
@@ -158,6 +163,16 @@
     flex: 0 0 auto;
   }
 
+  .scanner-pagination {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .scanner-page-summary,
+  .scanner-page-controls {
+    justify-content: space-between;
+  }
+
   .monitor-stale-banner {
     flex-direction: column;
     align-items: flex-start;
@@ -247,6 +262,7 @@
   .button:active:not(:disabled),
   .symbol-chip:active:not(:disabled),
   .scanner-tab:active:not(:disabled),
+  .scanner-page-btn:active:not(:disabled),
   .show-key-button:active:not(:disabled),
   .close-button:active:not(:disabled),
   .chat-mini-action:active:not(:disabled) {

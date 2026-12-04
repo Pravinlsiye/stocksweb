@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { createRoot } from "solid-js";
 import { createStocksState } from "../src/state/createStocksState.js";
 import {
@@ -278,6 +281,11 @@ test("scanner mode runs without a stock symbol, aborts stale tab scans, and hand
       assert.equal(scannerBodies.length, 1);
       assert.equal(scannerBodies[0].category, "burst_1m");
       assert.equal(scannerBodies[0].min_1m_rs, 5);
+      assert.equal(scannerBodies[0].limit, 60);
+      assert.equal(state.scannerFilters().pageSize, 10);
+
+      state.updateScannerFilters({ pageSize: 25 }, { autoFetch: false });
+      assert.equal(state.scannerFilters().pageSize, 25);
 
       // Rapidly switch category to losers while burst_1m is still in flight
       state.selectScannerCategory("losers");
@@ -304,5 +312,15 @@ test("scanner mode runs without a stock symbol, aborts stale tab scans, and hand
     });
   } finally {
     globalThis.fetch = realFetch;
+  }
+});
+
+test("JSX components do not contain raw \\uXXXX unicode escape text", () => {
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "components");
+  const files = fs.readdirSync(rootDir).filter((f) => f.endsWith(".jsx"));
+  assert.ok(files.length > 0);
+  for (const file of files) {
+    const src = fs.readFileSync(path.join(rootDir, file), "utf8");
+    assert.doesNotMatch(src, /\\u[0-9a-fA-F]{4}/, `${file} contains raw \\uXXXX escape`);
   }
 });

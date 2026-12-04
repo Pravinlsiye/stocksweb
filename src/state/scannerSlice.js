@@ -17,6 +17,8 @@ const VALID_CATEGORIES = new Set([
   "active_volume",
 ]);
 
+const VALID_PAGE_SIZES = new Set([10, 15, 25, 50]);
+
 const DEFAULT_FILTERS = {
   category: "burst_1m",
   universe: "nse_all",
@@ -26,13 +28,16 @@ const DEFAULT_FILTERS = {
   maxChgPct: "",
   min1mRs: "5",
   onlyActionable: false,
-  limit: 25,
+  pageSize: 10,
+  limit: 60,
 };
 
 function normalizeInitialFilters() {
   const saved = readJsonObject(SCANNER_FILTERS_STORAGE);
   const category = VALID_CATEGORIES.has(saved.category) ? saved.category : DEFAULT_FILTERS.category;
   const universe = saved.universe === "watchlist" ? "watchlist" : "nse_all";
+  const parsedPageSize = Number(saved.pageSize);
+  const parsedLimit = Number(saved.limit);
   return {
     category,
     universe,
@@ -42,7 +47,8 @@ function normalizeInitialFilters() {
     maxChgPct: saved.maxChgPct !== undefined ? String(saved.maxChgPct) : DEFAULT_FILTERS.maxChgPct,
     min1mRs: saved.min1mRs !== undefined ? String(saved.min1mRs) : DEFAULT_FILTERS.min1mRs,
     onlyActionable: Boolean(saved.onlyActionable),
-    limit: Number.isFinite(Number(saved.limit)) ? Math.max(10, Math.min(50, Number(saved.limit))) : 25,
+    pageSize: VALID_PAGE_SIZES.has(parsedPageSize) ? parsedPageSize : DEFAULT_FILTERS.pageSize,
+    limit: Number.isFinite(parsedLimit) && parsedLimit >= 50 ? Math.min(100, parsedLimit) : 60,
   };
 }
 
@@ -144,9 +150,11 @@ export function createScannerSlice(deps) {
 
   function resetScannerFilters() {
     const cat = scannerFilters().category;
+    const pageSize = scannerFilters().pageSize || DEFAULT_FILTERS.pageSize;
     const reset = {
       ...DEFAULT_FILTERS,
       category: cat,
+      pageSize,
       min1mRs: cat === "burst_1m" ? "5" : "",
       maxPrice: cat === "burst_1m" ? "3000" : "",
     };
@@ -219,7 +227,7 @@ export function createScannerSlice(deps) {
           max_chg_pct: parseOptionalPositive(f.maxChgPct),
           min_1m_rs: parseOptionalNonNeg(f.min1mRs),
           only_actionable: Boolean(f.onlyActionable),
-          limit: f.limit || 25,
+          limit: f.limit || 60,
         }),
       });
       if (reqSeq !== scannerRequestSeq || analysisType() !== "scanner") {
