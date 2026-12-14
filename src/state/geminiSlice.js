@@ -374,11 +374,7 @@ export function createGeminiSlice(deps) {
         cachedTokens: current.cachedTokens + lastUsage.cachedTokens,
         totalTokens: current.totalTokens + lastUsage.totalTokens,
       }));
-      setGeminiStatus(
-        response.groundingFallback
-          ? `Response ready via ${activeModel} (without live web search)`
-          : `Response ready via ${activeModel}`,
-      );
+      setGeminiStatus(`Response ready via ${activeModel}`);
       setGeminiStatusTone("ok");
       return {
         answer,

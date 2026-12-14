@@ -128,16 +128,10 @@ test("listGeminiModels paginates, live-probes working models, and caches per key
   assert.deepEqual(afterPrune.map((model) => model.id), ["gemini-3.1-pro-preview"]);
 });
 
-test("generateGeminiContent omits deprecated temperature and falls back when google_search is unsupported", async () => {
+test("generateGeminiContent omits deprecated temperature and never sends google_search", async () => {
   const bodies = [];
   const requestFn = async (_key, _path, options) => {
-    const parsed = JSON.parse(options.body);
-    bodies.push(parsed);
-    if (parsed.tools) {
-      const error = new Error("Grounding with Google Search is not available on the free tier.");
-      error.status = 400;
-      throw error;
-    }
+    bodies.push(JSON.parse(options.body));
     return {
       candidates: [
         {
@@ -167,14 +161,14 @@ test("generateGeminiContent omits deprecated temperature and falls back when goo
     { requestFn },
   );
 
-  assert.equal(bodies.length, 2);
+  assert.equal(bodies.length, 1);
   assert.equal("temperature" in bodies[0].generationConfig, false);
   assert.equal(bodies[0].generationConfig.maxOutputTokens, 2048);
+  assert.equal("tools" in bodies[0], false);
   assert.deepEqual(
     bodies[0].contents.map((turn) => turn.role),
     ["user", "model", "user"],
   );
-  assert.equal(response.groundingFallback, true);
   assert.equal(extractGeminiAnswer(response), "1. TRADE: NO TRADE.");
   assert.deepEqual(extractGeminiSources(response), [
     { title: "Example News", uri: "https://example.com/news" },

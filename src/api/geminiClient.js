@@ -238,16 +238,6 @@ export function isGeminiModelUnavailableError(error) {
   );
 }
 
-export function isGoogleSearchUnsupportedError(error) {
-  if (!error) return false;
-  const status = Number(error.status || 0);
-  const message = String(error.message || "");
-  if (status !== 400 && status !== 403 && status !== 429) return false;
-  return /google_search|search_grounding|grounding with google search|search tool|generate_content_search_request|tool.*search.*not supported|search.*not available/i.test(
-    message,
-  );
-}
-
 async function probeGeminiModel(key, modelId, requestFn = geminiRequest) {
   try {
     await requestFn(key, `/models/${encodeURIComponent(modelId)}:generateContent`, {
@@ -419,34 +409,14 @@ export async function generateGeminiContent(key, model, prompt, history = [], op
   const { requestFn = geminiRequest } = options;
   const modelId = normalizeGeminiModelId(model);
   const contents = buildGeminiContents(prompt, history);
-  const endpoint = `/models/${encodeURIComponent(modelId)}:generateContent`;
 
-  const basePayload = {
-    contents,
-    generationConfig: {
-      maxOutputTokens: 2048,
-    },
-  };
-
-  try {
-    return await requestFn(key, endpoint, {
-      method: "POST",
-      body: JSON.stringify({
-        ...basePayload,
-        tools: [{ google_search: {} }],
-      }),
-    });
-  } catch (error) {
-    if (!isGoogleSearchUnsupportedError(error)) {
-      throw error;
-    }
-    const fallbackResponse = await requestFn(key, endpoint, {
-      method: "POST",
-      body: JSON.stringify(basePayload),
-    });
-    return {
-      ...fallbackResponse,
-      groundingFallback: true,
-    };
-  }
+  return requestFn(key, `/models/${encodeURIComponent(modelId)}:generateContent`, {
+    method: "POST",
+    body: JSON.stringify({
+      contents,
+      generationConfig: {
+        maxOutputTokens: 2048,
+      },
+    }),
+  });
 }

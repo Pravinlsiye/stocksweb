@@ -93,7 +93,7 @@ export default function AgentPromptPanel(props) {
       <div class="ai-panel-head">
         <div>
           <h2 id="agentPromptTitle">Evidence review chat</h2>
-          <p class="panel-subcopy">Cross-check the active report with Gemini search grounding (optional).</p>
+          <p class="panel-subcopy">Ask Gemini to review the active report (no live web search).</p>
         </div>
         <button
           class="button secondary-button copy-button"
