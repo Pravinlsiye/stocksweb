@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildGeminiContents,
+  buildNewsPromptBlock,
   extractGeminiAnswer,
   extractGeminiSources,
   filterSupportedGeminiModels,
@@ -201,4 +202,34 @@ test("buildGeminiContents merges consecutive same-role turns and trims empty ent
     { role: "model", parts: [{ text: "Reply 1" }, { text: "Reply 2" }] },
     { role: "user", parts: [{ text: "Latest prompt" }] },
   ]);
+});
+
+test("buildNewsPromptBlock lists merged headlines and reports failed sources", () => {
+  const block = buildNewsPromptBlock({
+    items: [
+      {
+        title: "Minda Corp hits 52-week high",
+        url: "https://example.com/minda",
+        source: "Univest",
+        published_at: "2026-12-14T04:54+00:00",
+      },
+    ],
+    sources: {
+      google_news: { count: 1, error: null },
+      yahoo_finance: { count: 0, error: "YFDataException: currently down" },
+    },
+  });
+
+  assert.equal(
+    block,
+    [
+      "News (most recent first, merged from Google News and Yahoo Finance, duplicates removed):",
+      "- 2026-12-14T04:54+00:00 | Univest | Minda Corp hits 52-week high | https://example.com/minda",
+      "- yahoo_finance unavailable: YFDataException: currently down",
+    ].join("\n"),
+  );
+  assert.match(
+    buildNewsPromptBlock({ items: [], sources: {} }),
+    /- No recent headlines found\./,
+  );
 });

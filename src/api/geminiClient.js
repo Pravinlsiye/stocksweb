@@ -365,6 +365,20 @@ export function buildGeminiContents(prompt, history = []) {
   return normalized;
 }
 
+export function buildNewsPromptBlock(news) {
+  const headlines = (news?.items || []).map(
+    (item) => `- ${item.published_at} | ${item.source} | ${item.title} | ${item.url}`,
+  );
+  const failures = Object.entries(news?.sources || {})
+    .filter(([, status]) => status.error)
+    .map(([name, status]) => `- ${name} unavailable: ${status.error}`);
+  return [
+    "News (most recent first, merged from Google News and Yahoo Finance, duplicates removed):",
+    ...(headlines.length ? headlines : ["- No recent headlines found."]),
+    ...failures,
+  ].join("\n");
+}
+
 export function extractGeminiAnswer(response) {
   return (response?.candidates || [])
     .flatMap((candidate) =>

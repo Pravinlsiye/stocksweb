@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 import {
+  buildNewsPromptBlock,
   DEFAULT_GEMINI_MODEL,
   extractGeminiAnswer,
   extractGeminiSources,
@@ -31,6 +32,7 @@ export function createGeminiSlice(deps) {
     monitorData,
     scannerData,
     hasActiveOutput,
+    fetchNews,
   } = deps;
 
   const [geminiKey, setGeminiKeySignal] = createSignal(readStoredValue(GEMINI_KEY_STORAGE));
@@ -434,8 +436,19 @@ export function createGeminiSlice(deps) {
       role: item.role,
       text: item.text,
     }));
+    let newsSection = "";
+    if (!hasAssistantReply && symbol()?.trim()) {
+      try {
+        newsSection = `${buildNewsPromptBlock(await fetchNews(symbol().trim().toUpperCase()))}\n\n`;
+      } catch (error) {
+        persistChats(snapshotsBeforeSend);
+        setGeminiStatus(`News lookup failed: ${error.message}`);
+        setGeminiStatusTone("bad");
+        return false;
+      }
+    }
     const prompt = !hasAssistantReply
-      ? `${buildStockPrompt()}\n\nUser question:\n${message}`
+      ? `${buildStockPrompt()}\n\n${newsSection}User question:\n${message}`
       : message;
 
     const result = await runGeminiPrompt(prompt, history);

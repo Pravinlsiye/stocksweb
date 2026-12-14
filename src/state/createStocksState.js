@@ -99,6 +99,7 @@ export function createStocksState() {
     monitorData: monitor.monitorData,
     scannerData: scanner.scannerData,
     hasActiveOutput,
+    fetchNews: (newsSymbol) => apiRequest(key().trim(), `/news/${encodeURIComponent(newsSymbol)}`),
   });
 
   const selectedStockMeta = createMemo(() => {
