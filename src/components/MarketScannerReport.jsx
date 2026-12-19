@@ -251,7 +251,7 @@ export default function MarketScannerReport(props) {
         </div>
       </Show>
 
-      <div class="report-head monitor-head">
+      <div class="report-head monitor-head scanner-head">
         <div class="monitor-title-group">
           <span class={`live-indicator ${isLive() ? "active" : ""}`} aria-hidden="true" />
           <h3>Market Movers</h3>
@@ -270,7 +270,32 @@ export default function MarketScannerReport(props) {
           </Show>
         </div>
 
-        <div class="monitor-controls scanner-views-controls">
+        <div class="monitor-controls">
+          <label class="sr-only" for="scannerInterval">Auto-scan interval</label>
+          <select
+            id="scannerInterval"
+            class="monitor-interval-select"
+            value={String(state.scannerIntervalSec())}
+            onChange={(event) => state.setScannerIntervalSec(Number(event.currentTarget.value))}
+          >
+            <option value="10">Every 10s</option>
+            <option value="15">Every 15s</option>
+            <option value="30">Every 30s</option>
+            <option value="60">Every 60s</option>
+            <option value="0">Paused</option>
+          </select>
+          <button
+            type="button"
+            class="button secondary-button compact-button"
+            disabled={!state.connected() || state.isRunning()}
+            onClick={() => state.refreshScannerNow()}
+          >
+            {state.isRunning() ? "Scanning..." : "Scan now"}
+          </button>
+        </div>
+
+        <Show when={state.scannerPreferencesSupported()}>
+        <div class="scanner-views-bar">
           <label class="sr-only" for="scannerViewSelect">Saved filter view</label>
           <select
             id="scannerViewSelect"
@@ -279,9 +304,7 @@ export default function MarketScannerReport(props) {
             disabled={!state.connected()}
             onChange={(event) => {
               const next = event.currentTarget.value;
-              if (!next) {
-                return;
-              }
+              if (!next) return;
               if (next === "__defaults__") {
                 state.resetScannerFilters();
                 return;
@@ -292,9 +315,7 @@ export default function MarketScannerReport(props) {
             <option value="">Custom filters</option>
             <option value="__defaults__">Default</option>
             <For each={state.scannerViews()}>
-              {(view) => (
-                <option value={view.id}>{view.name}</option>
-              )}
+              {(view) => <option value={view.id}>{view.name}</option>}
             </For>
           </select>
           <button
@@ -303,9 +324,7 @@ export default function MarketScannerReport(props) {
             disabled={!state.connected()}
             onClick={() => {
               const name = globalThis.prompt?.("View name (saved on server)");
-              if (name?.trim()) {
-                void state.saveScannerView(name.trim());
-              }
+              if (name?.trim()) void state.saveScannerView(name.trim());
             }}
           >
             Save view
@@ -342,30 +361,7 @@ export default function MarketScannerReport(props) {
             </button>
           </Show>
         </div>
-
-        <div class="monitor-controls">
-          <label class="sr-only" for="scannerInterval">Auto-scan interval</label>
-          <select
-            id="scannerInterval"
-            class="monitor-interval-select"
-            value={String(state.scannerIntervalSec())}
-            onChange={(event) => state.setScannerIntervalSec(Number(event.currentTarget.value))}
-          >
-            <option value="10">Every 10s</option>
-            <option value="15">Every 15s</option>
-            <option value="30">Every 30s</option>
-            <option value="60">Every 60s</option>
-            <option value="0">Paused</option>
-          </select>
-          <button
-            type="button"
-            class="button secondary-button compact-button"
-            disabled={!state.connected() || state.isRunning()}
-            onClick={() => state.refreshScannerNow()}
-          >
-            {state.isRunning() ? "Scanning..." : "Scan now"}
-          </button>
-        </div>
+      </Show>
       </div>
 
       <div class="scanner-tabs" role="tablist" aria-label="Market mover categories">
@@ -493,9 +489,6 @@ export default function MarketScannerReport(props) {
                 {(opt) => <option value={String(opt)}>{opt} min</option>}
               </For>
             </select>
-            <span class="muted small scanner-effective-window">
-              Effective window: {effectiveWindowMin()} min
-            </span>
           </div>
           <div class="field">
             <label>Measure</label>
@@ -549,9 +542,11 @@ export default function MarketScannerReport(props) {
             </div>
           </div>
         </div>
+        <p class="muted small scanner-effective-window">
+          Effective window: {effectiveWindowMin()} min
+        </p>
 
-        <div class="scanner-filter-grid">
-          <div class="scanner-filter-actions scanner-filter-actions-full">
+        <div class="scanner-filter-actions">
             <button
               type="button"
               class={`button secondary-button compact-button scanner-toggle-btn ${filters().onlyActionable ? "active" : ""}`}
@@ -580,7 +575,6 @@ export default function MarketScannerReport(props) {
             >
               Reset
             </button>
-          </div>
         </div>
 
         <div class="scanner-presets" role="group" aria-label="Quick filter presets">

@@ -91,6 +91,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .scanner-head {
+    align-items: flex-start;
+  }
+
   .scanner-filter-actions {
     grid-column: 1 / -1;
   }

@@ -68,6 +68,7 @@ export function createScannerSlice(deps) {
   const [scannerActiveViewId, setScannerActiveViewId] = createSignal("");
   const [scannerDefaultFilters, setScannerDefaultFilters] = createSignal({ ...DEFAULT_FILTERS });
   const [scannerPreferencesHint, setScannerPreferencesHint] = createSignal("");
+  const [scannerPreferencesSupported, setScannerPreferencesSupported] = createSignal(null);
 
   let scannerTimerId = null;
   let persistLastTimerId = null;
@@ -105,7 +106,7 @@ export function createScannerSlice(deps) {
   }
 
   function schedulePersistLastToServer(activeViewIdOverride) {
-    if (!key().trim()) return;
+    if (!key().trim() || scannerPreferencesSupported() === false) return;
     if (persistLastTimerId !== null) {
       globalThis.clearTimeout(persistLastTimerId);
     }
@@ -166,10 +167,16 @@ export function createScannerSlice(deps) {
     try {
       const prefs = await apiRequest(activeKey, "/scanner/preferences");
       applyPreferencesSnapshot(prefs);
+      setScannerPreferencesSupported(true);
       setScannerPreferencesHint("");
       return true;
     } catch (error) {
-      setScannerPreferencesHint(`Saved filters unavailable: ${error.message}`);
+      setScannerPreferencesSupported(false);
+      if (error?.status === 404) {
+        setScannerPreferencesHint("");
+      } else {
+        setScannerPreferencesHint(`Saved filters unavailable: ${error.message}`);
+      }
       return false;
     }
   }
@@ -464,6 +471,7 @@ export function createScannerSlice(deps) {
     scannerActiveViewId,
     scannerDefaultFilters,
     scannerPreferencesHint,
+    scannerPreferencesSupported,
     loadScannerPreferences,
     updateScannerFilters,
     selectScannerCategory,

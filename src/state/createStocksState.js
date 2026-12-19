@@ -291,7 +291,9 @@ export function createStocksState() {
       monitor.stopMonitorLoop();
       scanner.stopScannerLoop();
       if (job.symbol && job.symbol !== "ALL") setSymbol(job.symbol);
-      if (job.type === "intraday" || job.type === "predict") setAnalysisType(job.type);
+      if (job.type === "intraday" || job.type === "predict" || job.type === "nextbar") {
+        setAnalysisType(job.type);
+      }
       setRunStatus(job.status);
       setRunStatusTone(job.status === "succeeded" ? "up" : job.status === "failed" ? "down" : "run");
       setJobError(job.error || "");

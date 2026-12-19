@@ -90,6 +90,7 @@ export default function AnalysisPanel(props) {
             <option value="intraday">Intraday call</option>
             <option value="monitor">Live monitor (1m)</option>
             <option value="predict">Next trading session</option>
+            <option value="nextbar">Next 5-min bar (beta)</option>
           </select>
         </div>
         <button

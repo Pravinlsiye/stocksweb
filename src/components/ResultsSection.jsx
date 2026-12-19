@@ -77,7 +77,7 @@ export default function ResultsSection(props) {
                   <p class="empty-copy">
                     {isMonitorMode()
                       ? "Pick an NSE symbol and start the 1-minute monitor for 5-15m horizon forecasts, Entry Radar, and live Exit tracking."
-                      : "Choose an NSE symbol above and run an intraday call or next-session prediction."}
+                      : "Choose an NSE symbol above and run an intraday call, a next-session view, or the beta next-bar prediction."}
                   </p>
                   <Show when={state.quickSymbols().length}>
                     <div class="empty-quick-actions">

@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import IntradayReport from "./reports/IntradayReport.jsx";
+import NextBarReport from "./reports/NextBarReport.jsx";
 import {
   PatternReport,
   PredictReport,
@@ -35,9 +36,11 @@ export default function JobReports(props) {
               ? "Intraday call"
               : data.kind === "predict"
                 ? "Next-session prediction"
-                : data.kind === "refresh"
-                  ? "Market data sync"
-                  : "Weekday pattern";
+                : data.kind === "nextbar"
+                  ? "Next 5-min bar (beta)"
+                  : data.kind === "refresh"
+                    ? "Market data sync"
+                    : "Weekday pattern";
           try {
             return (
               <article class="report">
@@ -60,6 +63,9 @@ export default function JobReports(props) {
                   </Show>
                   <Show when={data.kind === "predict"}>
                     <PredictReport data={data} />
+                  </Show>
+                  <Show when={data.kind === "nextbar"}>
+                    <NextBarReport data={data} />
                   </Show>
                   <Show when={data.kind === "refresh"}>
                     <RefreshReport data={data} />
