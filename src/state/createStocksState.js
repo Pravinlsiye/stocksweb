@@ -572,6 +572,7 @@ export function createStocksState() {
     scannerActiveViewId: scanner.scannerActiveViewId,
     scannerDefaultFilters: scanner.scannerDefaultFilters,
     scannerPreferencesHint: scanner.scannerPreferencesHint,
+    scannerPreferencesSupported: scanner.scannerPreferencesSupported,
     loadScannerPreferences: scanner.loadScannerPreferences,
     updateScannerFilters: scanner.updateScannerFilters,
     selectScannerCategory: scanner.selectScannerCategory,

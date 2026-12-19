@@ -294,7 +294,7 @@ export default function MarketScannerReport(props) {
           </button>
         </div>
 
-        <Show when={state.scannerPreferencesSupported()}>
+        <Show when={typeof state.scannerPreferencesSupported === "function" && state.scannerPreferencesSupported()}>
         <div class="scanner-views-bar">
           <label class="sr-only" for="scannerViewSelect">Saved filter view</label>
           <select

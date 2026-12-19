@@ -269,6 +269,7 @@ test("scanner mode runs without a stock symbol, aborts stale tab scans, and hand
   try {
     await createRoot(async (dispose) => {
       const state = createStocksState();
+      assert.equal(typeof state.scannerPreferencesSupported, "function");
       state.setScannerIntervalSec(0);
       state.setMonitorIntervalSec(0);
       state.setKey("test-key");

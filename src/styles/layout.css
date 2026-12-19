@@ -239,7 +239,7 @@
 
 .analysis-controls {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) 200px auto;
+  grid-template-columns: minmax(180px, 1fr) minmax(12.5rem, 15rem) auto;
   gap: 12px;
   align-items: end;
 }
@@ -275,7 +275,11 @@
 }
 
 .field.narrow {
-  min-width: 200px;
+  min-width: 12.5rem;
+}
+
+.scanner-universe-field {
+  grid-column: 1 / -1;
 }
 
 input,

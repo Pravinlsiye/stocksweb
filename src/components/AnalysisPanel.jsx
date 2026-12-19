@@ -43,24 +43,7 @@ export default function AnalysisPanel(props) {
       </div>
 
       <form class="analysis-controls" onSubmit={state.runAnalysis}>
-        <Show
-          when={!isScanner()}
-          fallback={
-            <div class="field">
-              <label for="scannerUniverse">Scan universe (no symbol needed)</label>
-              <select
-                id="scannerUniverse"
-                value={state.scannerFilters().universe}
-                onChange={(event) =>
-                  state.updateScannerFilters({ universe: event.currentTarget.value })
-                }
-              >
-                <option value="nse_all">All NSE live equities (auto-discover movers)</option>
-                <option value="watchlist">Saved CSV watchlist ({state.symbols().length} stocks)</option>
-              </select>
-            </div>
-          }
-        >
+        <Show when={!isScanner()}>
           <div class="field">
             <label for="symbol">
               Symbol <span class="kbd-hint" aria-hidden="true">/</span>
@@ -79,6 +62,21 @@ export default function AnalysisPanel(props) {
             </datalist>
           </div>
         </Show>
+        <Show when={isScanner}>
+          <div class="field scanner-universe-field">
+            <label for="scannerUniverse">Scan universe</label>
+            <select
+              id="scannerUniverse"
+              value={state.scannerFilters().universe || "nse_all"}
+              onChange={(event) =>
+                state.updateScannerFilters({ universe: event.currentTarget.value })
+              }
+            >
+              <option value="nse_all">All NSE live equities (auto-discover movers)</option>
+              <option value="watchlist">Saved CSV watchlist ({state.symbols().length} stocks)</option>
+            </select>
+          </div>
+        </Show>
         <div class="field narrow">
           <label for="type">Mode</label>
           <select
@@ -86,11 +84,11 @@ export default function AnalysisPanel(props) {
             value={state.analysisType()}
             onChange={(event) => state.setAnalysisType(event.currentTarget.value)}
           >
-            <option value="scanner">Market movers (live scan)</option>
+            <option value="scanner">Market movers</option>
             <option value="intraday">Intraday call</option>
-            <option value="monitor">Live monitor (1m)</option>
-            <option value="predict">Next trading session</option>
-            <option value="nextbar">Next 5-min bar (beta)</option>
+            <option value="monitor">Live monitor</option>
+            <option value="predict">Next session</option>
+            <option value="nextbar">Next bar (beta)</option>
           </select>
         </div>
         <button
