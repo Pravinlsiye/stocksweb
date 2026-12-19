@@ -43,30 +43,36 @@ export default function AnalysisPanel(props) {
       </div>
 
       <form class="analysis-controls" onSubmit={state.runAnalysis}>
-        <Show when={!isScanner()}>
-          <div class="field">
-            <label for="symbol">
-              Symbol <span class="kbd-hint" aria-hidden="true">/</span>
-            </label>
-            <input
-              id="symbol"
-              ref={(el) => props.onSymbolInputReady?.(el)}
-              list="symbolList"
-              value={state.symbol()}
-              onInput={(event) => state.setSymbol(event.currentTarget.value.toUpperCase())}
-              placeholder="RELIANCE or NIFTY 50"
-              autocomplete="off"
-            />
-            <datalist id="symbolList">
-              <For each={state.symbols()}>{(item) => <option value={item} />}</For>
-            </datalist>
-          </div>
-        </Show>
-        <Show when={isScanner}>
-          <div class="field scanner-universe-field">
-            <label for="scannerUniverse">Scan universe</label>
+        <div class="field">
+          <label for="symbolOrUniverse">
+            <Show
+              when={() => state.analysisType() === "scanner"}
+              fallback={<><span>Symbol </span><span class="kbd-hint" aria-hidden="true">/</span></>}
+            >
+              Where to scan
+            </Show>
+          </label>
+          <Show
+            when={() => state.analysisType() === "scanner"}
+            fallback={
+              <>
+                <input
+                  id="symbolOrUniverse"
+                  ref={(el) => props.onSymbolInputReady?.(el)}
+                  list="symbolList"
+                  value={state.symbol()}
+                  onInput={(event) => state.setSymbol(event.currentTarget.value.toUpperCase())}
+                  placeholder="RELIANCE or NIFTY 50"
+                  autocomplete="off"
+                />
+                <datalist id="symbolList">
+                  <For each={state.symbols()}>{(item) => <option value={item} />}</For>
+                </datalist>
+              </>
+            }
+          >
             <select
-              id="scannerUniverse"
+              id="symbolOrUniverse"
               value={state.scannerFilters().universe || "nse_all"}
               onChange={(event) =>
                 state.updateScannerFilters({ universe: event.currentTarget.value })
@@ -75,8 +81,8 @@ export default function AnalysisPanel(props) {
               <option value="nse_all">All NSE live equities (auto-discover movers)</option>
               <option value="watchlist">Saved CSV watchlist ({state.symbols().length} stocks)</option>
             </select>
-          </div>
-        </Show>
+          </Show>
+        </div>
         <div class="field narrow">
           <label for="type">Mode</label>
           <select

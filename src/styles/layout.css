@@ -278,10 +278,6 @@
   min-width: 12.5rem;
 }
 
-.scanner-universe-field {
-  grid-column: 1 / -1;
-}
-
 input,
 select {
   width: 100%;
