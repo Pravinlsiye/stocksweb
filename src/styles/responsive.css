@@ -87,6 +87,10 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
+  .scanner-filter-grid-window {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .scanner-filter-actions {
     grid-column: 1 / -1;
   }

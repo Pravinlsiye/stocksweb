@@ -1,4 +1,5 @@
 import { createSignal } from "solid-js";
+import { apiFiltersToUi, uiFiltersToApi } from "../api/scannerFilterApi.js";
 import { apiRequest } from "../api/stocksClient.js";
 import {
   DEFAULT_SCANNER_INTERVAL_SEC,
@@ -6,6 +7,13 @@ import {
   readJsonObject,
   writeJsonObject,
 } from "./storage.js";
+import {
+  DEFAULT_SCANNER_FILTERS,
+  SCANNER_FILTER_SCHEMA_VERSION,
+  normalizeScannerFilters,
+} from "./scannerFilterUtils.js";
+
+export { effectiveLookbackMin, normalizeScannerFilters } from "./scannerFilterUtils.js";
 
 const VALID_CATEGORIES = new Set([
   "burst_1m",
@@ -19,37 +27,10 @@ const VALID_CATEGORIES = new Set([
 
 const VALID_PAGE_SIZES = new Set([10, 15, 25, 50]);
 
-const DEFAULT_FILTERS = {
-  category: "burst_1m",
-  universe: "nse_all",
-  minPrice: "100",
-  maxPrice: "3000",
-  minChgPct: "",
-  maxChgPct: "",
-  min1mRs: "5",
-  onlyActionable: false,
-  pageSize: 10,
-  limit: 60,
-};
+const DEFAULT_FILTERS = DEFAULT_SCANNER_FILTERS;
 
 function normalizeInitialFilters() {
-  const saved = readJsonObject(SCANNER_FILTERS_STORAGE);
-  const category = VALID_CATEGORIES.has(saved.category) ? saved.category : DEFAULT_FILTERS.category;
-  const universe = saved.universe === "watchlist" ? "watchlist" : "nse_all";
-  const parsedPageSize = Number(saved.pageSize);
-  const parsedLimit = Number(saved.limit);
-  return {
-    category,
-    universe,
-    minPrice: saved.minPrice !== undefined ? String(saved.minPrice) : DEFAULT_FILTERS.minPrice,
-    maxPrice: saved.maxPrice !== undefined ? String(saved.maxPrice) : DEFAULT_FILTERS.maxPrice,
-    minChgPct: saved.minChgPct !== undefined ? String(saved.minChgPct) : DEFAULT_FILTERS.minChgPct,
-    maxChgPct: saved.maxChgPct !== undefined ? String(saved.maxChgPct) : DEFAULT_FILTERS.maxChgPct,
-    min1mRs: saved.min1mRs !== undefined ? String(saved.min1mRs) : DEFAULT_FILTERS.min1mRs,
-    onlyActionable: Boolean(saved.onlyActionable),
-    pageSize: VALID_PAGE_SIZES.has(parsedPageSize) ? parsedPageSize : DEFAULT_FILTERS.pageSize,
-    limit: Number.isFinite(parsedLimit) && parsedLimit >= 50 ? Math.min(100, parsedLimit) : 60,
-  };
+  return normalizeScannerFilters(readJsonObject(SCANNER_FILTERS_STORAGE));
 }
 
 function parseOptionalPositive(raw) {
@@ -83,8 +64,13 @@ export function createScannerSlice(deps) {
   const [scannerPausedReason, setScannerPausedReason] = createSignal("");
   const [scannerRefreshError, setScannerRefreshError] = createSignal("");
   const [lastScannerSuccessAt, setLastScannerSuccessAt] = createSignal("");
+  const [scannerViews, setScannerViews] = createSignal([]);
+  const [scannerActiveViewId, setScannerActiveViewId] = createSignal("");
+  const [scannerDefaultFilters, setScannerDefaultFilters] = createSignal({ ...DEFAULT_FILTERS });
+  const [scannerPreferencesHint, setScannerPreferencesHint] = createSignal("");
 
   let scannerTimerId = null;
+  let persistLastTimerId = null;
   let scannerLoopActive = false;
   let scannerAbortController = null;
   let scannerRequestSeq = 0;
@@ -118,16 +104,98 @@ export function createScannerSlice(deps) {
     setLastScannerSuccessAt("");
   }
 
-  function persistFilters(next) {
+  function schedulePersistLastToServer(activeViewIdOverride) {
+    if (!key().trim()) return;
+    if (persistLastTimerId !== null) {
+      globalThis.clearTimeout(persistLastTimerId);
+    }
+    persistLastTimerId = globalThis.setTimeout(() => {
+      persistLastTimerId = null;
+      void persistLastToServer(activeViewIdOverride);
+    }, 800);
+  }
+
+  async function persistLastToServer(activeViewIdOverride = undefined) {
+    const activeKey = key().trim();
+    if (!activeKey) return false;
+    const viewId = activeViewIdOverride !== undefined ? activeViewIdOverride : scannerActiveViewId() || null;
+    try {
+      await apiRequest(activeKey, "/scanner/preferences/last", {
+        method: "PUT",
+        body: JSON.stringify({
+          filters: uiFiltersToApi(scannerFilters()),
+          active_view_id: viewId,
+        }),
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function applyPreferencesSnapshot(prefs, options = {}) {
+    const { applyLast = true } = options;
+    if (!prefs || typeof prefs !== "object") return;
+    const remoteVersion = Number(prefs.schema_version);
+    if (
+      Number.isFinite(remoteVersion) &&
+      remoteVersion > SCANNER_FILTER_SCHEMA_VERSION
+    ) {
+      setScannerPreferencesHint(
+        `Server filter schema v${remoteVersion} is newer than this app (v${SCANNER_FILTER_SCHEMA_VERSION}). Update stocksweb.`,
+      );
+    }
+    if (prefs.defaults) {
+      setScannerDefaultFilters(apiFiltersToUi(prefs.defaults));
+    }
+    if (applyLast) {
+      const lastUi = apiFiltersToUi(prefs.last || prefs.defaults);
+      persistFilters(lastUi, { skipServer: true });
+    }
+    if (prefs.views) {
+      setScannerViews(Array.isArray(prefs.views) ? prefs.views : []);
+    }
+    if (prefs.active_view_id !== undefined) {
+      setScannerActiveViewId(prefs.active_view_id ? String(prefs.active_view_id) : "");
+    }
+  }
+
+  async function loadScannerPreferences() {
+    const activeKey = key().trim();
+    if (!activeKey) return false;
+    try {
+      const prefs = await apiRequest(activeKey, "/scanner/preferences");
+      applyPreferencesSnapshot(prefs);
+      setScannerPreferencesHint("");
+      return true;
+    } catch (error) {
+      setScannerPreferencesHint(`Saved filters unavailable: ${error.message}`);
+      return false;
+    }
+  }
+
+  function persistFilters(next, options = {}) {
+    const { skipServer = false } = options;
     setScannerFiltersSignal(next);
     writeJsonObject(SCANNER_FILTERS_STORAGE, next);
+    if (!skipServer) {
+      schedulePersistLastToServer();
+    }
   }
 
   function updateScannerFilters(patch, options = {}) {
-    const { autoFetch = true } = options;
+    const { autoFetch = true, persistViewId = undefined } = options;
     const current = scannerFilters();
     const next = { ...current, ...patch };
+    if (persistViewId !== undefined) {
+      setScannerActiveViewId(persistViewId ? String(persistViewId) : "");
+    } else if (Object.keys(patch).length > 0) {
+      setScannerActiveViewId("");
+    }
     persistFilters(next);
+    if (persistViewId !== undefined) {
+      schedulePersistLastToServer(persistViewId || null);
+    }
     if (autoFetch && analysisType() === "scanner" && key().trim()) {
       void fetchScannerSnapshot();
     }
@@ -137,28 +205,96 @@ export function createScannerSlice(deps) {
     if (!VALID_CATEGORIES.has(nextCategory)) return;
     const current = scannerFilters();
     const patch = { category: nextCategory };
-    // Auto-manage the 1m Rs 5+ filter default when switching between 1m Surge and Market Movers tabs
-    if (nextCategory === "burst_1m" && (!current.min1mRs || Number(current.min1mRs) === 0)) {
-      patch.min1mRs = "5";
-      if (!current.maxPrice) patch.maxPrice = "3000";
-    } else if (nextCategory !== "burst_1m" && current.category === "burst_1m" && current.min1mRs === "5") {
-      patch.min1mRs = "";
-      if (current.maxPrice === "3000") patch.maxPrice = "";
+    if (nextCategory === "burst_1m" && !current.maxPrice) {
+      patch.maxPrice = "3000";
     }
     updateScannerFilters(patch, { autoFetch: true });
   }
 
   function resetScannerFilters() {
-    const cat = scannerFilters().category;
-    const pageSize = scannerFilters().pageSize || DEFAULT_FILTERS.pageSize;
-    const reset = {
-      ...DEFAULT_FILTERS,
-      category: cat,
-      pageSize,
-      min1mRs: cat === "burst_1m" ? "5" : "",
-      maxPrice: cat === "burst_1m" ? "3000" : "",
-    };
-    updateScannerFilters(reset, { autoFetch: true });
+    const defaults = { ...scannerDefaultFilters() };
+    updateScannerFilters(defaults, { autoFetch: true, persistViewId: null });
+  }
+
+  async function resetScannerFiltersOnServer() {
+    const activeKey = key().trim();
+    if (!activeKey) {
+      resetScannerFilters();
+      return false;
+    }
+    try {
+      const prefs = await apiRequest(activeKey, "/scanner/preferences/reset", { method: "POST" });
+      applyPreferencesSnapshot(prefs);
+      if (analysisType() === "scanner") {
+        await fetchScannerSnapshot();
+      }
+      setScannerPreferencesHint("Reset to default filters.");
+      return true;
+    } catch (error) {
+      setScannerPreferencesHint(`Reset failed: ${error.message}`);
+      return false;
+    }
+  }
+
+  async function saveScannerView(name) {
+    const activeKey = key().trim();
+    const clean = String(name || "").trim();
+    if (!activeKey || !clean) return false;
+    try {
+      const res = await apiRequest(activeKey, "/scanner/views", {
+        method: "POST",
+        body: JSON.stringify({
+          name: clean,
+          filters: uiFiltersToApi(scannerFilters()),
+        }),
+      });
+      applyPreferencesSnapshot(res.preferences);
+      setScannerPreferencesHint(`Saved view "${clean}".`);
+      return true;
+    } catch (error) {
+      setScannerPreferencesHint(`Save view failed: ${error.message}`);
+      return false;
+    }
+  }
+
+  async function deleteScannerView(viewId) {
+    const activeKey = key().trim();
+    if (!activeKey || !viewId) return false;
+    try {
+      const prefs = await apiRequest(activeKey, `/scanner/views/${encodeURIComponent(viewId)}`, {
+        method: "DELETE",
+      });
+      applyPreferencesSnapshot(prefs);
+      setScannerPreferencesHint("View deleted.");
+      return true;
+    } catch (error) {
+      setScannerPreferencesHint(`Delete view failed: ${error.message}`);
+      return false;
+    }
+  }
+
+  function applyScannerView(viewId) {
+    const view = scannerViews().find((v) => v.id === viewId);
+    if (!view?.filters) return false;
+    updateScannerFilters(apiFiltersToUi(view.filters), { autoFetch: true, persistViewId: viewId });
+    return true;
+  }
+
+  async function saveCurrentFiltersAsDefaults() {
+    const activeKey = key().trim();
+    if (!activeKey) return false;
+    try {
+      const prefs = await apiRequest(activeKey, "/scanner/preferences/defaults", {
+        method: "PUT",
+        body: JSON.stringify(uiFiltersToApi(scannerFilters())),
+      });
+      applyPreferencesSnapshot(prefs, { applyLast: false });
+      setScannerPreferencesHint("Saved as default filters.");
+      return true;
+    } catch (error) {
+      setScannerPreferencesHint(`Save defaults failed: ${error.message}`);
+      return false;
+    }
   }
 
   function scheduleNextScannerTick() {
@@ -225,7 +361,11 @@ export function createScannerSlice(deps) {
           max_price: maxPrice,
           min_chg_pct: parseOptionalPositive(f.minChgPct),
           max_chg_pct: parseOptionalPositive(f.maxChgPct),
-          min_1m_rs: parseOptionalNonNeg(f.min1mRs),
+          min_1m_rs: parseOptionalNonNeg(f.min1mRs) ?? 0,
+          lookback_min: f.lookbackMin ?? 1,
+          bar_min: f.barMin ?? 1,
+          measure: f.measure ?? "net",
+          direction: f.direction ?? "both",
           only_actionable: Boolean(f.onlyActionable),
           limit: f.limit || 60,
         }),
@@ -308,6 +448,10 @@ export function createScannerSlice(deps) {
 
   function disposeScanner() {
     stopScannerLoop();
+    if (persistLastTimerId !== null) {
+      globalThis.clearTimeout(persistLastTimerId);
+      persistLastTimerId = null;
+    }
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     }
@@ -316,9 +460,19 @@ export function createScannerSlice(deps) {
   return {
     scannerData,
     scannerFilters,
+    scannerViews,
+    scannerActiveViewId,
+    scannerDefaultFilters,
+    scannerPreferencesHint,
+    loadScannerPreferences,
     updateScannerFilters,
     selectScannerCategory,
     resetScannerFilters,
+    resetScannerFiltersOnServer,
+    saveScannerView,
+    deleteScannerView,
+    applyScannerView,
+    saveCurrentFiltersAsDefaults,
     scannerIntervalSec,
     setScannerIntervalSec,
     scannerPausedReason,

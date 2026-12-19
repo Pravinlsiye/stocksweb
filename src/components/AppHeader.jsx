@@ -1,4 +1,5 @@
 import { Show } from "solid-js";
+import { formatBuildVersionLine } from "../appVersion.js";
 
 function themeLabel(mode) {
   if (mode === "light") return "Theme: Light";
@@ -15,6 +16,9 @@ export default function AppHeader(props) {
         <div>
           <span class="brand-name">StocksAOI</span>
           <span class="brand-subtitle">Intraday & session analytics</span>
+          <span class="brand-version muted small">
+            {formatBuildVersionLine(state.apiBuildLabel(), state.apiScannerSchemaVersion())}
+          </span>
         </div>
       </div>
       <div class="header-actions">

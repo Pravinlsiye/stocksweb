@@ -25,6 +25,7 @@ export default function App() {
 
   onMount(async () => {
     window.addEventListener("keydown", handleGlobalKeyDown);
+    void state.refreshHealth();
     if (!state.key().trim()) {
       settingsDialog.showModal();
       return;

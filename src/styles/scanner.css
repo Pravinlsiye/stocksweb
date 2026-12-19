@@ -53,6 +53,40 @@
   align-items: end;
 }
 
+.scanner-views-controls {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.scanner-view-select {
+  min-width: 9rem;
+}
+
+.scanner-prefs-hint {
+  margin: 0 0 8px;
+  padding: 0 4px;
+}
+
+.scanner-filter-grid-window {
+  margin-top: 10px;
+  grid-template-columns: repeat(4, minmax(120px, 1fr));
+}
+
+.scanner-effective-window {
+  display: block;
+  margin-top: 4px;
+}
+
+.scanner-measure-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.scanner-filter-actions-full {
+  grid-column: 1 / -1;
+}
+
 .scanner-filter-grid input {
   font-variant-numeric: tabular-nums;
 }

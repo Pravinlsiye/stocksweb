@@ -281,6 +281,10 @@ test("scanner mode runs without a stock symbol, aborts stale tab scans, and hand
       assert.equal(scannerBodies.length, 1);
       assert.equal(scannerBodies[0].category, "burst_1m");
       assert.equal(scannerBodies[0].min_1m_rs, 5);
+      assert.equal(scannerBodies[0].lookback_min, 1);
+      assert.equal(scannerBodies[0].bar_min, 1);
+      assert.equal(scannerBodies[0].measure, "net");
+      assert.equal(scannerBodies[0].direction, "both");
       assert.equal(scannerBodies[0].limit, 60);
       assert.equal(state.scannerFilters().pageSize, 10);
 
@@ -294,7 +298,8 @@ test("scanner mode runs without a stock symbol, aborts stale tab scans, and hand
 
       assert.equal(abortedBurstScan, true);
       assert.equal(state.scannerData()?.category, "losers");
-      assert.equal(scannerBodies[1].min_1m_rs, null);
+      assert.equal(scannerBodies[1].min_1m_rs, 5);
+      assert.equal(scannerBodies[1].category, "losers");
 
       // 1-click handoff of unlisted NSE stock (KSHINTL) into 1-minute monitor
       state.openSymbolFromScanner("KSHINTL");

@@ -31,6 +31,8 @@ export function createStocksState() {
   const [showKey, setShowKey] = createSignal(false);
   const [connected, setConnected] = createSignal(false);
   const [marketStatus, setMarketStatus] = createSignal("");
+  const [apiBuildLabel, setApiBuildLabel] = createSignal("");
+  const [apiScannerSchemaVersion, setApiScannerSchemaVersion] = createSignal(null);
   const [symbols, setSymbols] = createSignal([]);
   const [stockCatalog, setStockCatalog] = createSignal({});
   const [recentSymbols, setRecentSymbols] = createSignal(readJsonList(RECENT_SYMBOLS_STORAGE));
@@ -180,6 +182,13 @@ export function createStocksState() {
       if (!response.ok) return;
       const info = await response.json();
       if (info?.market_status) setMarketStatus(info.market_status);
+      if (info?.api_build_label) {
+        setApiBuildLabel(String(info.api_build_label));
+      } else if (info?.api_version) {
+        setApiBuildLabel(`v${info.api_version}`);
+      }
+      const schemaVer = Number(info?.scanner_schema_version);
+      setApiScannerSchemaVersion(Number.isFinite(schemaVer) ? schemaVer : null);
     } catch {
       // Ignore transient health check errors.
     }
@@ -211,6 +220,7 @@ export function createStocksState() {
       void refreshCatalog(trimmedKey);
       void refreshHealth();
       void refreshJobs(trimmedKey);
+      void scanner.loadScannerPreferences();
       return true;
     } catch (error) {
       setConnected(false);
@@ -228,6 +238,8 @@ export function createStocksState() {
     setSymbols([]);
     setStockCatalog({});
     setMarketStatus("");
+    setApiBuildLabel("");
+    setApiScannerSchemaVersion(null);
     setConnected(false);
     setJobs([]);
     setJobResults([]);
@@ -529,7 +541,8 @@ export function createStocksState() {
     theme, setTheme, cycleTheme,
     key, setKey, showKey, setShowKey,
     endpoint, setEndpoint,
-    connected, marketStatus, symbols, stockCatalog, selectedStockMeta, quickSymbols,
+    connected, marketStatus, apiBuildLabel, apiScannerSchemaVersion, refreshHealth,
+    symbols, stockCatalog, selectedStockMeta, quickSymbols,
     symbol, setSymbol, analysisType, setAnalysisType: setAnalysisMode,
     newSymbol, setNewSymbol, isRunning, isRefreshing,
     runStatus, runStatusTone, runHint, runHintTone,
@@ -553,9 +566,19 @@ export function createStocksState() {
     stopMonitorLoop: monitor.stopMonitorLoop,
     scannerData: scanner.scannerData,
     scannerFilters: scanner.scannerFilters,
+    scannerViews: scanner.scannerViews,
+    scannerActiveViewId: scanner.scannerActiveViewId,
+    scannerDefaultFilters: scanner.scannerDefaultFilters,
+    scannerPreferencesHint: scanner.scannerPreferencesHint,
+    loadScannerPreferences: scanner.loadScannerPreferences,
     updateScannerFilters: scanner.updateScannerFilters,
     selectScannerCategory: scanner.selectScannerCategory,
     resetScannerFilters: scanner.resetScannerFilters,
+    resetScannerFiltersOnServer: scanner.resetScannerFiltersOnServer,
+    saveScannerView: scanner.saveScannerView,
+    deleteScannerView: scanner.deleteScannerView,
+    applyScannerView: scanner.applyScannerView,
+    saveCurrentFiltersAsDefaults: scanner.saveCurrentFiltersAsDefaults,
     scannerIntervalSec: scanner.scannerIntervalSec,
     setScannerIntervalSec: scanner.setScannerIntervalSec,
     scannerPausedReason: scanner.scannerPausedReason,

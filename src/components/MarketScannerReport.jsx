@@ -1,8 +1,14 @@
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { isNum, num, pct } from "../utils/format";
+import { effectiveLookbackMin } from "../state/scannerFilterUtils.js";
+
+function surgeTabLabel(min1mRs) {
+  const raw = String(min1mRs ?? "").trim();
+  return raw ? `1m Surge (Rs ${raw}+)` : "1m Surge";
+}
 
 const CATEGORIES = [
-  { id: "burst_1m", label: "1m Surge (Rs 5+)" },
+  { id: "burst_1m", labelKey: "burst_1m" },
   { id: "gainers", label: "Gainers" },
   { id: "losers", label: "Losers" },
   { id: "high_52w", label: "52W High" },
@@ -10,6 +16,9 @@ const CATEGORIES = [
   { id: "active_value", label: "Most Active by Value" },
   { id: "active_volume", label: "Most Active by Volume" },
 ];
+
+const LOOKBACK_OPTIONS = [1, 3, 5, 10, 15];
+const BAR_MIN_OPTIONS = [1, 2, 5, 15, 30, 60];
 
 const PAGE_SIZE_OPTIONS = [10, 15, 25, 50];
 
@@ -81,6 +90,17 @@ export default function MarketScannerReport(props) {
   const state = props.state;
   const data = () => state.scannerData();
   const filters = () => state.scannerFilters();
+  const effectiveWindowMin = () => effectiveLookbackMin(filters().lookbackMin, filters().barMin);
+  const appliedThreshold = () => {
+    const n = Number(filters().min1mRs);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const categoryLabel = (cat) => {
+    if (cat.labelKey === "burst_1m") {
+      return surgeTabLabel(filters().min1mRs);
+    }
+    return cat.label;
+  };
 
   // Local draft inputs synced from persisted filters so typing doesn't spam API requests on every keystroke
   const [min1mRs, setMin1mRs] = createSignal(filters().min1mRs);
@@ -250,6 +270,79 @@ export default function MarketScannerReport(props) {
           </Show>
         </div>
 
+        <div class="monitor-controls scanner-views-controls">
+          <label class="sr-only" for="scannerViewSelect">Saved filter view</label>
+          <select
+            id="scannerViewSelect"
+            class="monitor-interval-select scanner-view-select"
+            value={state.scannerActiveViewId() || ""}
+            disabled={!state.connected()}
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              if (!next) {
+                return;
+              }
+              if (next === "__defaults__") {
+                state.resetScannerFilters();
+                return;
+              }
+              state.applyScannerView(next);
+            }}
+          >
+            <option value="">Custom filters</option>
+            <option value="__defaults__">Default</option>
+            <For each={state.scannerViews()}>
+              {(view) => (
+                <option value={view.id}>{view.name}</option>
+              )}
+            </For>
+          </select>
+          <button
+            type="button"
+            class="button secondary-button compact-button"
+            disabled={!state.connected()}
+            onClick={() => {
+              const name = globalThis.prompt?.("View name (saved on server)");
+              if (name?.trim()) {
+                void state.saveScannerView(name.trim());
+              }
+            }}
+          >
+            Save view
+          </button>
+          <button
+            type="button"
+            class="button secondary-button compact-button"
+            disabled={!state.connected()}
+            onClick={() => void state.resetScannerFiltersOnServer()}
+          >
+            Reset default
+          </button>
+          <button
+            type="button"
+            class="button secondary-button compact-button"
+            disabled={!state.connected()}
+            onClick={() => void state.saveCurrentFiltersAsDefaults()}
+          >
+            Set as default
+          </button>
+          <Show when={state.scannerActiveViewId()}>
+            <button
+              type="button"
+              class="button secondary-button compact-button"
+              disabled={!state.connected()}
+              onClick={() => {
+                const id = state.scannerActiveViewId();
+                if (id && globalThis.confirm?.("Delete this saved view?")) {
+                  void state.deleteScannerView(id);
+                }
+              }}
+            >
+              Delete view
+            </button>
+          </Show>
+        </div>
+
         <div class="monitor-controls">
           <label class="sr-only" for="scannerInterval">Auto-scan interval</label>
           <select
@@ -291,12 +384,18 @@ export default function MarketScannerReport(props) {
                   state.selectScannerCategory(cat.id);
                 }}
               >
-                {cat.label}
+                {categoryLabel(cat)}
               </button>
             );
           }}
         </For>
       </div>
+
+      <Show when={state.scannerPreferencesHint()}>
+        <p class="muted small scanner-prefs-hint" role="status">
+          {state.scannerPreferencesHint()}
+        </p>
+      </Show>
 
       <form class="scanner-filter-bar" onSubmit={applyDraftFilters}>
         <div class="scanner-filter-grid">
@@ -360,7 +459,99 @@ export default function MarketScannerReport(props) {
               onInput={(e) => setMaxChgPct(e.currentTarget.value)}
             />
           </div>
-          <div class="scanner-filter-actions">
+        </div>
+
+        <div class="scanner-filter-grid scanner-filter-grid-window">
+          <div class="field">
+            <label for="scanLookback">Lookback (min)</label>
+            <select
+              id="scanLookback"
+              class="monitor-interval-select"
+              value={String(filters().lookbackMin)}
+              onChange={(e) => {
+                setCurrentPage(1);
+                state.updateScannerFilters({ lookbackMin: Number(e.currentTarget.value) });
+              }}
+            >
+              <For each={LOOKBACK_OPTIONS}>
+                {(opt) => <option value={String(opt)}>{opt} min</option>}
+              </For>
+            </select>
+          </div>
+          <div class="field">
+            <label for="scanBarMin">Bar size</label>
+            <select
+              id="scanBarMin"
+              class="monitor-interval-select"
+              value={String(filters().barMin)}
+              onChange={(e) => {
+                setCurrentPage(1);
+                state.updateScannerFilters({ barMin: Number(e.currentTarget.value) });
+              }}
+            >
+              <For each={BAR_MIN_OPTIONS}>
+                {(opt) => <option value={String(opt)}>{opt} min</option>}
+              </For>
+            </select>
+            <span class="muted small scanner-effective-window">
+              Effective window: {effectiveWindowMin()} min
+            </span>
+          </div>
+          <div class="field">
+            <label>Measure</label>
+            <div class="scanner-measure-toggles" role="group" aria-label="Surge measure">
+              <button
+                type="button"
+                class={`button secondary-button compact-button scanner-toggle-btn ${filters().measure === "net" ? "active" : ""}`}
+                aria-pressed={filters().measure === "net"}
+                onClick={() => {
+                  setCurrentPage(1);
+                  state.updateScannerFilters({ measure: "net" });
+                }}
+              >
+                Net
+              </button>
+              <button
+                type="button"
+                class={`button secondary-button compact-button scanner-toggle-btn ${filters().measure === "big" ? "active" : ""}`}
+                aria-pressed={filters().measure === "big"}
+                onClick={() => {
+                  setCurrentPage(1);
+                  state.updateScannerFilters({ measure: "big" });
+                }}
+              >
+                Big move
+              </button>
+            </div>
+          </div>
+          <div class="field">
+            <label>Direction</label>
+            <div class="scanner-measure-toggles" role="group" aria-label="Surge direction">
+              <For each={[
+                { id: "both", label: "Both" },
+                { id: "up", label: "Up" },
+                { id: "down", label: "Down" },
+              ]}>
+                {(opt) => (
+                  <button
+                    type="button"
+                    class={`button secondary-button compact-button scanner-toggle-btn ${filters().direction === opt.id ? "active" : ""}`}
+                    aria-pressed={filters().direction === opt.id}
+                    onClick={() => {
+                      setCurrentPage(1);
+                      state.updateScannerFilters({ direction: opt.id });
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                )}
+              </For>
+            </div>
+          </div>
+        </div>
+
+        <div class="scanner-filter-grid">
+          <div class="scanner-filter-actions scanner-filter-actions-full">
             <button
               type="button"
               class={`button secondary-button compact-button scanner-toggle-btn ${filters().onlyActionable ? "active" : ""}`}
@@ -403,10 +594,24 @@ export default function MarketScannerReport(props) {
           </button>
           <button
             type="button"
+            class={`symbol-chip ${filters().min1mRs === "2" ? "active" : ""}`}
+            onClick={() => applyPreset({ min1mRs: "2" })}
+          >
+            Rs 2+
+          </button>
+          <button
+            type="button"
             class={`symbol-chip ${filters().min1mRs === "10" ? "active" : ""}`}
             onClick={() => applyPreset({ min1mRs: "10" })}
           >
-            1m &gt;= Rs 10
+            Rs 10+
+          </button>
+          <button
+            type="button"
+            class={`symbol-chip ${filters().min1mRs === "100" ? "active" : ""}`}
+            onClick={() => applyPreset({ min1mRs: "100" })}
+          >
+            Rs 100+
           </button>
           <button
             type="button"
@@ -524,7 +729,7 @@ export default function MarketScannerReport(props) {
           <div class="scanner-empty">
             <p class="empty-title">Live NSE Market Movers ready</p>
             <p class="empty-copy">
-              Scan all NSE stocks without entering a symbol to find Rs 5+ 1-minute surges, top gainers, losers, and live intraday entry/stop/target levels.
+              Scan all NSE stocks without entering a symbol to find configurable intraday surges, top gainers, losers, and live entry/stop/target levels.
             </p>
             <button
               type="button"
@@ -543,8 +748,8 @@ export default function MarketScannerReport(props) {
             <div class="scanner-empty">
               <p class="empty-title">No stocks matched your current filters</p>
               <p class="empty-copy">
-                {filters().min1mRs
-                  ? `No stock moved at least Rs ${filters().min1mRs} in the very last 1-minute candle inside your price/change range. Lower Min 1m move or widen Max price.`
+                {appliedThreshold()
+                  ? `No stock met your Rs ${filters().min1mRs} surge rule (${effectiveWindowMin()} min window, ${filters().measure} ${filters().direction}) inside your price/change range. Lower Min 1m move or widen filters.`
                   : "Widen your price range, raise Max |%Chng|, or turn off Calls only."}
               </p>
               <div class="scanner-empty-actions">
@@ -623,7 +828,12 @@ export default function MarketScannerReport(props) {
                   {(row) => {
                     const isDayUp = () => (row.chg_rs ?? 0) >= 0;
                     const has1m = () => row.chg_1m_rs !== null && row.chg_1m_rs !== undefined;
-                    const isBig1m = () => has1m() && Math.abs(row.chg_1m_rs) >= 5;
+                    const thresh = appliedThreshold();
+                    const isBig1m = () =>
+                      thresh !== null &&
+                      (row.window_net_rs !== null && row.window_net_rs !== undefined
+                        ? Math.abs(Number(row.window_net_rs)) >= thresh
+                        : has1m() && Math.abs(row.chg_1m_rs) >= thresh);
                     const inWatchlist = () => state.symbols().includes(row.symbol);
                     const call = () => row.call || {};
                     return (
@@ -651,20 +861,52 @@ export default function MarketScannerReport(props) {
 
                         <td class="num-col">
                           <Show
-                            when={has1m()}
+                            when={
+                              has1m() ||
+                              row.window_net_rs !== null ||
+                              row.window_max_up_rs !== null
+                            }
                             fallback={<span class="muted small">-</span>}
                           >
-                            <div
-                              class={`scanner-1m-val ${row.chg_1m_rs >= 0 ? "up" : "down"} ${isBig1m() ? "burst" : ""}`}
+                            <Show
+                              when={row.window_net_rs !== null && row.window_net_rs !== undefined}
                             >
-                              {formatSignedRupee(row.chg_1m_rs)}
-                            </div>
-                            <div class="muted small">
-                              {pct(row.chg_1m_pct)}
-                              <Show when={row.chg_5m_rs !== null && row.chg_5m_rs !== undefined}>
-                                {` · 5m ${formatSignedDelta(row.chg_5m_rs, 1)}`}
-                              </Show>
-                            </div>
+                              <div
+                                class={`scanner-1m-val ${
+                                  row.window_net_rs >= 0 ? "up" : "down"
+                                } ${isBig1m() ? "burst" : ""}`}
+                              >
+                                Net {formatSignedRupee(row.window_net_rs)}
+                              </div>
+                              <div class="muted small">
+                                <Show when={row.window_max_up_rs !== null}>
+                                  {`↑ ${formatSignedRupee(row.window_max_up_rs)}`}
+                                </Show>
+                                <Show when={row.window_max_down_rs !== null}>
+                                  {` · ↓ ${formatSignedRupee(row.window_max_down_rs)}`}
+                                </Show>
+                                <Show when={row.window_bars_used}>
+                                  {` · ${row.window_bars_used} bars`}
+                                </Show>
+                              </div>
+                            </Show>
+                            <Show
+                              when={
+                                !(row.window_net_rs !== null && row.window_net_rs !== undefined) && has1m()
+                              }
+                            >
+                              <div
+                                class={`scanner-1m-val ${row.chg_1m_rs >= 0 ? "up" : "down"} ${isBig1m() ? "burst" : ""}`}
+                              >
+                                {formatSignedRupee(row.chg_1m_rs)}
+                              </div>
+                              <div class="muted small">
+                                {pct(row.chg_1m_pct)}
+                                <Show when={row.chg_5m_rs !== null && row.chg_5m_rs !== undefined}>
+                                  {` · 5m ${formatSignedDelta(row.chg_5m_rs, 1)}`}
+                                </Show>
+                              </div>
+                            </Show>
                           </Show>
                         </td>
 

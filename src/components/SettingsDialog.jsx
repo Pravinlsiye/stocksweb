@@ -1,4 +1,5 @@
 import { createSignal, Show } from "solid-js";
+import { formatBuildVersionLine } from "../appVersion.js";
 import { DEFAULT_AGENT_PROMPT_SUFFIX } from "../state/storage.js";
 
 export default function SettingsDialog(props) {
@@ -147,6 +148,9 @@ export default function SettingsDialog(props) {
             <div class={`settings-feedback hint ${state.geminiStatusTone()}`}>{state.geminiStatus()}</div>
           </Show>
         </div>
+        <p class="muted small settings-version-line">
+          {formatBuildVersionLine(state.apiBuildLabel(), state.apiScannerSchemaVersion())}
+        </p>
         <div class="settings-footer">
           <button class="button text-button" type="button" onClick={state.disconnect}>
             Disconnect

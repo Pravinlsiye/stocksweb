@@ -49,6 +49,14 @@
   font-size: 11px;
 }
 
+.brand-version {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
 .header-actions {
   display: flex;
   align-items: center;
