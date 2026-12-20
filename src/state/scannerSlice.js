@@ -375,6 +375,7 @@ export function createScannerSlice(deps) {
           direction: f.direction ?? "both",
           only_actionable: Boolean(f.onlyActionable),
           limit: f.limit || 60,
+          page_size: f.pageSize || 10,
         }),
       });
       if (reqSeq !== scannerRequestSeq || analysisType() !== "scanner") {
