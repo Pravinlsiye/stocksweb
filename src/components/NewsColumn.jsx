@@ -85,13 +85,9 @@ export default function NewsColumn(props) {
                   <li>
                     <a href={item.url} target="_blank" rel="noopener noreferrer">{item.title}</a>
                     <span class="muted small">
-                      {item.kind === "video" ? "Video · " : ""}
                       {item.source || "News"}
                       {item.published_at ? ` · ${formatNewsTime(item.published_at)}` : ""}
                     </span>
-                    <Show when={item.description}>
-                      <p class="muted small news-description">{item.description}</p>
-                    </Show>
                   </li>
                 )}
               </For>

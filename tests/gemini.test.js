@@ -224,7 +224,7 @@ test("buildNewsPromptBlock lists merged headlines and reports failed sources", (
     block,
     [
       "News (most recent first, merged from Google News and Yahoo Finance, duplicates removed):",
-      "- 2026-12-14T04:54+00:00 | Univest | article | Minda Corp hits 52-week high | https://example.com/minda",
+      "- 2026-12-14T04:54+00:00 | Univest | Minda Corp hits 52-week high | https://example.com/minda",
       "- yahoo_finance unavailable: YFDataException: currently down",
     ].join("\n"),
   );

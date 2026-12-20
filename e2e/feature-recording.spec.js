@@ -3,7 +3,7 @@ import { connectWorkspace, newsColumn, openWorkspace, runMode } from "./support/
 
 test.use({ video: "on" });
 
-test("Given intraday news with a video, When news and chat collapse, Then the recording keeps each step", async ({ page }, testInfo) => {
+test("Given an intraday report, When news and chat collapse, Then the recording keeps each step", async ({ page }, testInfo) => {
   test.setTimeout(60_000);
   await openWorkspace(page);
   await connectWorkspace(page);
@@ -11,13 +11,12 @@ test("Given intraday news with a video, When news and chat collapse, Then the re
 
   const column = newsColumn(page);
   await expect(column.getByRole("link", { name: "RELIANCE plant walkthrough" })).toBeVisible();
-  await expect(column.getByText("Plant visit covers the new furnace line.")).toBeVisible();
-  await expect(column.getByText("Video · Yahoo Finance")).toBeVisible();
+  await expect(column.getByText("Yahoo Finance")).toBeVisible();
 
   await column.getByRole("button", { name: "Hide" }).click();
   await expect(column.getByRole("button", { name: "News" })).toBeVisible();
   await column.getByRole("button", { name: "News" }).click();
-  await expect(column.getByText("Plant visit covers the new furnace line.")).toBeVisible();
+  await expect(column.getByRole("link", { name: "RELIANCE plant walkthrough" })).toBeVisible();
 
   const chatToggle = page.getByRole("button", { name: "Hide chat" });
   await chatToggle.evaluate((element) => element.scrollIntoView({ block: "center" }));

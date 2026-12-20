@@ -366,12 +366,9 @@ export function buildGeminiContents(prompt, history = []) {
 }
 
 export function buildNewsPromptBlock(news) {
-  const headlines = (news?.items || []).map((item) => {
-    const kind = item.kind === "video" ? "video" : "article";
-    const description = String(item.description || "").replace(/\s+/g, " ").trim().slice(0, 160);
-    const detail = description ? ` | ${description}` : "";
-    return `- ${item.published_at} | ${item.source} | ${kind} | ${item.title}${detail} | ${item.url}`;
-  });
+  const headlines = (news?.items || []).map(
+    (item) => `- ${item.published_at} | ${item.source} | ${item.title} | ${item.url}`,
+  );
   const failures = Object.entries(news?.sources || {})
     .filter(([, status]) => status.error)
     .map(([name, status]) => `- ${name} unavailable: ${status.error}`);
