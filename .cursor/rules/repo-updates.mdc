@@ -1,0 +1,34 @@
+---
+description: How to update stocksweb and StocksAOI, open a pull request, and record a major UI change
+alwaysApply: true
+---
+
+# Updating these repositories
+
+- Web: `Pravinlsiye/stocksweb`
+- API: `Pravinlsiye/StocksAOI`
+
+## Pull requests
+
+Open a pull request and stop. The owner reviews and merges. Never run `gh pr merge` or push a commit onto `main`.
+
+`stocksweb` `main` rejects a direct push. `StocksAOI` cannot enable that protection while the repo stays private on the free plan. Still use a branch and a pull request there.
+
+Keep the existing git author. The message must not contain a `Co-authored-by` line. If a commit command adds one, do not use that command. Stage the files, run `git write-tree`, invoke `commit-tree` through a shell variable, then `git update-ref HEAD`. Do not change git config. Do not force-push.
+
+```powershell
+git push -u origin HEAD
+gh pr create --repo Pravinlsiye/stocksweb --base main --title "..." --body "...
+
+Made with [Grok Build](https://cursor.com)"
+```
+
+Use `--repo Pravinlsiye/StocksAOI` for the API.
+
+## CSV data
+
+The weekday refresh is `StocksAOI/.github/workflows/update-data.yml`. It appends Yahoo 5-minute bars and pushes `data/` to `main` itself. Do not hand-commit those CSV files. The live API writes the server copies and does not update git.
+
+## Major UI change
+
+A new screen, or a major change to an existing screen, needs a short recording of that flow in the pull request description under `## Recording`. The recording is only for the description. Do not show a video in the app, and do not commit the video file.
