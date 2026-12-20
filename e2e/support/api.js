@@ -48,6 +48,49 @@ function jobResult(type, symbol) {
     latest: { prediction: "up", probability_up: 0.62, as_of_bar: "10:15" },
     day: "Monday",
   };
+  if (type === "nextbar") {
+    data.latest = {
+      ...data.latest,
+      bucket: {
+        count: 26,
+        bull: 16,
+        hold: 1,
+        fall: 9,
+        bull_share: 0.6154,
+        hold_share: 0.0385,
+        fall_share: 0.3462,
+        bull_median_pct: 0.002,
+        fall_median_pct: -0.002,
+      },
+    };
+    data.walk_forward = {
+      bars_scored: 40,
+      non_abstain: 12,
+      coverage: 0.3,
+      accuracy: 0.5,
+      baseline_majority: 0.5,
+      brier: 0.24,
+      outcomes: {
+        bull: 22,
+        hold: 2,
+        fall: 16,
+        bull_share: 0.55,
+        hold_share: 0.05,
+        fall_share: 0.4,
+        bull_median_pct: 0.0018,
+        fall_median_pct: -0.0021,
+        hold_median_pct: 0,
+      },
+    };
+    data.recent_moves = [
+      { as_of: "2026-12-18 15:15:00", change_pct: 0.0012, outcome: "bull" },
+      { as_of: "2026-12-18 15:20:00", change_pct: 0, outcome: "hold" },
+      { as_of: "2026-12-18 15:25:00", change_pct: -0.0015, outcome: "fall" },
+    ];
+    data.notes = [
+      "Bull is a higher next close, fall is a lower next close, and hold is an unchanged close.",
+    ];
+  }
   return {
     id: `job-${type}-${symbol}`,
     status: "succeeded",
