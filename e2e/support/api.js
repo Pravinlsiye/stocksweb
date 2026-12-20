@@ -18,19 +18,15 @@ export function createApiState() {
       return [
         {
           title: `${symbol} plant walkthrough`,
-          url: `https://finance.example/${encodeURIComponent(symbol)}/video`,
+          url: `https://finance.example/${encodeURIComponent(symbol)}/story`,
           source: "Yahoo Finance",
           published_at: "2026-12-14T05:00+00:00",
-          description: "Plant visit covers the new furnace line.",
-          kind: "video",
         },
         {
           title: `${symbol} order win`,
           url: `https://news.example/${encodeURIComponent(symbol)}/order`,
           source: "Desk",
           published_at: "2026-12-14T04:00+00:00",
-          description: "",
-          kind: "article",
         },
       ];
     },

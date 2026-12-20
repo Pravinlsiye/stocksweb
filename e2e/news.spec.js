@@ -11,16 +11,11 @@ async function openIntradayNews(page) {
   await expect(newsColumn(page)).toBeVisible();
 }
 
-test("Given a video headline, When intraday news loads, Then the Video label and description are shown", async ({ page }) => {
+test("Given a headline, When intraday news loads, Then the source is shown without a video label", async ({ page }) => {
   await openIntradayNews(page);
   const column = newsColumn(page);
-  await expect(column.getByText("Video · Yahoo Finance")).toBeVisible();
-  await expect(column.getByText("Plant visit covers the new furnace line.")).toBeVisible();
-});
-
-test("Given an article with no summary, When news loads, Then that row has no description", async ({ page }) => {
-  await openIntradayNews(page);
-  await expect(newsColumn(page).locator(".news-description")).toHaveCount(1);
+  await expect(column.getByText("Yahoo Finance")).toBeVisible();
+  await expect(column.getByText("Video")).toHaveCount(0);
 });
 
 test("Given no headlines, When news loads, Then the empty copy is shown", async ({ page, api }) => {
@@ -53,7 +48,7 @@ test("Given the news route fails, When the column loads, Then the error is shown
 test("Given a headline link, When it is rendered, Then it opens in a new tab", async ({ page }) => {
   await openIntradayNews(page);
   const link = newsColumn(page).getByRole("link", { name: "RELIANCE plant walkthrough" });
-  await expect(link).toHaveAttribute("href", "https://finance.example/RELIANCE/video");
+  await expect(link).toHaveAttribute("href", "https://finance.example/RELIANCE/story");
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");
 });
