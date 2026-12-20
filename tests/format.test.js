@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createRoot } from "solid-js";
+import { getStocksApiBaseUrl } from "../src/api/stocksClient.js";
 import { createStocksState } from "../src/state/createStocksState.js";
 import {
   directionTone,
@@ -318,6 +319,45 @@ test("scanner mode runs without a stock symbol, aborts stale tab scans, and hand
     });
   } finally {
     globalThis.fetch = realFetch;
+  }
+});
+
+test("a new API address is used only after Save and connect", async () => {
+  const realFetch = globalThis.fetch;
+  const realStorage = globalThis.localStorage;
+  const saved = new Map([["stocksapi.endpoint", "https://old.example"]]);
+  globalThis.localStorage = {
+    getItem: (key) => (saved.has(key) ? saved.get(key) : null),
+    setItem: (key, value) => saved.set(key, String(value)),
+    removeItem: (key) => saved.delete(key),
+  };
+  const seen = [];
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    seen.push(u);
+    if (u.endsWith("/symbols")) return new Response(JSON.stringify(["RELIANCE"]), { status: 200 });
+    if (u.endsWith("/stocks")) return new Response(JSON.stringify([]), { status: 200 });
+    if (u.endsWith("/health")) return new Response(JSON.stringify({ status: "ok" }), { status: 200 });
+    if (u.includes("/jobs")) return new Response(JSON.stringify([]), { status: 200 });
+    if (u.includes("/scanner/preferences")) return new Response("missing", { status: 404 });
+    return new Response("{}", { status: 200 });
+  };
+  try {
+    await createRoot(async (dispose) => {
+      const state = createStocksState();
+      state.setKey("test-key");
+      state.setEndpoint("https://new.example");
+      assert.equal(getStocksApiBaseUrl(), "https://old.example");
+      assert.equal(state.connected(), false);
+      assert.equal(await state.connect(), true);
+      assert.equal(getStocksApiBaseUrl(), "https://new.example");
+      assert.ok(seen.some((url) => url.startsWith("https://new.example/symbols")));
+      state.dispose();
+      dispose();
+    });
+  } finally {
+    globalThis.fetch = realFetch;
+    globalThis.localStorage = realStorage;
   }
 });
 

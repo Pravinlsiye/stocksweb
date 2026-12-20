@@ -142,9 +142,7 @@ export function createStocksState() {
   }
 
   function setEndpoint(value) {
-    const normalized = value.trim().replace(/\/+$/, "");
-    setEndpointSignal(normalized);
-    writeStoredValue(STOCKS_ENDPOINT_STORAGE, normalized);
+    setEndpointSignal(value.trim().replace(/\/+$/, ""));
   }
 
   function setAnalysisMode(nextMode) {
@@ -202,6 +200,14 @@ export function createStocksState() {
       setSettingsHintTone("bad");
       return false;
     }
+    const draft = endpoint();
+    if (!draft) {
+      setSettingsHint("Enter the API endpoint.");
+      setSettingsHintTone("bad");
+      return false;
+    }
+    const previousEndpoint = getStocksApiBaseUrl();
+    writeStoredValue(STOCKS_ENDPOINT_STORAGE, draft);
     setSettingsHint("Checking the API endpoint...");
     setSettingsHintTone("");
     try {
@@ -223,6 +229,7 @@ export function createStocksState() {
       void scanner.loadScannerPreferences();
       return true;
     } catch (error) {
+      writeStoredValue(STOCKS_ENDPOINT_STORAGE, previousEndpoint);
       setConnected(false);
       setSettingsHint(`Could not connect: ${error.message}`);
       setSettingsHintTone("bad");
