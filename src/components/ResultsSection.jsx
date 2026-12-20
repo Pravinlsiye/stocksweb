@@ -65,7 +65,7 @@ export default function ResultsSection(props) {
           <Show
             when={
               isMonitorMode()
-                ? Boolean(state.monitorData())
+                ? Boolean(state.monitor.monitorData())
                 : Boolean(state.jobResults().length || state.jobError())
             }
             fallback={
