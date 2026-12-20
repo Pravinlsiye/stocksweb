@@ -46,14 +46,14 @@ export default function AnalysisPanel(props) {
         <div class="field">
           <label for="symbolOrUniverse">
             <Show
-              when={() => state.analysisType() === "scanner"}
+              when={isScanner()}
               fallback={<><span>Symbol </span><span class="kbd-hint" aria-hidden="true">/</span></>}
             >
               Where to scan
             </Show>
           </label>
           <Show
-            when={() => state.analysisType() === "scanner"}
+            when={isScanner()}
             fallback={
               <>
                 <input
