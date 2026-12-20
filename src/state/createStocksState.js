@@ -206,12 +206,11 @@ export function createStocksState() {
       setSettingsHintTone("bad");
       return false;
     }
-    const previousEndpoint = getStocksApiBaseUrl();
-    writeStoredValue(STOCKS_ENDPOINT_STORAGE, draft);
     setSettingsHint("Checking the API endpoint...");
     setSettingsHintTone("");
     try {
-      const list = await apiRequest(trimmedKey, "/symbols");
+      const list = await apiRequest(trimmedKey, "/symbols", { baseUrl: draft });
+      writeStoredValue(STOCKS_ENDPOINT_STORAGE, draft);
       setSymbols(list);
       setConnected(true);
       if (!symbol() && list.length) {
@@ -229,7 +228,6 @@ export function createStocksState() {
       void scanner.loadScannerPreferences();
       return true;
     } catch (error) {
-      writeStoredValue(STOCKS_ENDPOINT_STORAGE, previousEndpoint);
       setConnected(false);
       setSettingsHint(`Could not connect: ${error.message}`);
       setSettingsHintTone("bad");

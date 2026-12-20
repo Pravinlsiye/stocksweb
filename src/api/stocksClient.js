@@ -12,9 +12,10 @@ export function getStocksApiBaseUrl() {
 }
 
 export async function apiRequest(key, path, options = {}) {
-  const response = await fetch(`${getStocksApiBaseUrl()}${path}`, {
+  const { baseUrl, ...fetchOptions } = options;
+  const response = await fetch(`${baseUrl || getStocksApiBaseUrl()}${path}`, {
     cache: "no-store",
-    ...options,
+    ...fetchOptions,
     headers: {
       "X-API-Key": key,
       "Content-Type": "application/json",
