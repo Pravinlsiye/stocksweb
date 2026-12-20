@@ -712,3 +712,46 @@ td:first-child {
   white-space: pre-wrap;
   font-size: 12px;
 }
+
+.nextbar-share,
+.nextbar-moves {
+  margin-top: 12px;
+}
+
+.nextbar-share svg,
+.nextbar-moves svg {
+  width: 100%;
+  display: block;
+  border-radius: var(--radius-sm);
+}
+
+.nextbar-share svg {
+  height: 128px;
+}
+
+.nextbar-moves svg {
+  height: 164px;
+}
+
+.nextbar-zero {
+  stroke: var(--chart-grid);
+  stroke-width: 1;
+}
+
+.nextbar-bar-bull {
+  fill: var(--chart-live);
+}
+
+.nextbar-bar-hold,
+.nextbar-tick-hold {
+  fill: var(--chart-secondary);
+}
+
+.nextbar-bar-fall {
+  fill: var(--danger);
+}
+
+.nextbar-share text {
+  fill: var(--muted);
+  font-size: 11px;
+}
