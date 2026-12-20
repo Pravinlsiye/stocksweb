@@ -321,6 +321,47 @@ test("scanner mode runs without a stock symbol, aborts stale tab scans, and hand
   }
 });
 
+test("opening a refresh job leaves market movers so the report can show", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.endsWith("/symbols")) return new Response(JSON.stringify(["RELIANCE"]), { status: 200 });
+    if (u.endsWith("/stocks")) return new Response(JSON.stringify([]), { status: 200 });
+    if (u.endsWith("/health")) return new Response(JSON.stringify({ status: "ok", market_status: "CLOSED" }), { status: 200 });
+    if (u.endsWith("/jobs/job-1")) {
+      return new Response(
+        JSON.stringify({
+          id: "job-1",
+          type: "refresh",
+          symbol: "RELIANCE",
+          status: "succeeded",
+          error: "",
+          results: [{ script: "refresh", exit_code: 0, data: { kind: "refresh", symbol: "RELIANCE" } }],
+        }),
+        { status: 200 },
+      );
+    }
+    if (u.includes("/jobs")) return new Response(JSON.stringify([]), { status: 200 });
+    if (u.includes("/scanner/preferences")) return new Response("missing", { status: 404 });
+    return new Response("{}", { status: 200 });
+  };
+  try {
+    await createRoot(async (dispose) => {
+      const state = createStocksState();
+      state.setKey("test-key");
+      state.setAnalysisType("scanner");
+      assert.equal(await state.connect(), true);
+      assert.equal(await state.openJob("job-1"), true);
+      assert.equal(state.analysisType(), "intraday");
+      assert.equal(state.jobResults()[0].data.kind, "refresh");
+      state.dispose();
+      dispose();
+    });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 test("JSX components do not contain raw \\uXXXX unicode escape text", () => {
   const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "components");
   const files = fs.readdirSync(rootDir).filter((f) => f.endsWith(".jsx"));
