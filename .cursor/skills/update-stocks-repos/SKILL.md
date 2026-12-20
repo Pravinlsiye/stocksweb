@@ -47,4 +47,6 @@ Do not label a video, do not show an article description, and do not send either
 
 ## Major UI change
 
-A new screen, or a major change to an existing screen, needs a short recording of that flow in the pull request description under `## Recording`. The recording is only for the description. Do not show a video in the app, and do not commit the video file.
+A new screen, or a major change to an existing screen, needs a short recording in the pull request description under `## Recording`. Pause for about a second after every step so each result is readable. The recording is only for the description. Do not show a video in the app, do not commit the video file, and do not add that recording to the e2e suite.
+
+When a recording is more than the change needs, add a few screenshots of the changed states to the pull request description instead. Do not commit those screenshots.
