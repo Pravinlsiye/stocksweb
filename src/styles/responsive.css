@@ -75,8 +75,14 @@
 
   .workspace-grid,
   .report-columns.two-col,
-  .report-columns.three-col {
+  .report-columns.three-col,
+  .insight-layout {
     grid-template-columns: 1fr;
+  }
+
+  .news-column,
+  .news-column.collapsed {
+    width: auto;
   }
 
   .analysis-controls {

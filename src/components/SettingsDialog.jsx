@@ -5,7 +5,7 @@ import { DEFAULT_AGENT_PROMPT_SUFFIX } from "../state/storage.js";
 export default function SettingsDialog(props) {
   const state = props.state;
   let dialog;
-  const [suffixDraft, setSuffixDraft] = createSignal(state.promptSuffix());
+  const [suffixDraft, setSuffixDraft] = createSignal(state.gemini.promptSuffix());
   const [suffixStatus, setSuffixStatus] = createSignal("");
   const [suffixStatusTone, setSuffixStatusTone] = createSignal("");
 
@@ -20,14 +20,14 @@ export default function SettingsDialog(props) {
       setSuffixStatusTone("bad");
       return;
     }
-    state.setPromptSuffix(suffixDraft());
+    state.gemini.setPromptSuffix(suffixDraft());
     setSuffixStatus("Prompt saved.");
     setSuffixStatusTone("ok");
   }
 
   function resetPromptSuffix() {
     setSuffixDraft(DEFAULT_AGENT_PROMPT_SUFFIX);
-    state.resetPromptSuffix();
+    state.gemini.resetPromptSuffix();
     setSuffixStatus("Default prompt restored.");
     setSuffixStatusTone("ok");
   }
@@ -95,28 +95,28 @@ export default function SettingsDialog(props) {
             <div class="secret-control">
               <input
                 id="geminiApiKey"
-                type={state.showGeminiKey() ? "text" : "password"}
-                value={state.geminiKey()}
-                onInput={(event) => state.setGeminiKey(event.currentTarget.value)}
+                type={state.gemini.showGeminiKey() ? "text" : "password"}
+                value={state.gemini.geminiKey()}
+                onInput={(event) => state.gemini.setGeminiKey(event.currentTarget.value)}
                 autocomplete="off"
                 placeholder="Enter Google AI Studio key"
               />
               <button
                 class="show-key-button"
                 type="button"
-                onClick={() => state.setShowGeminiKey((value) => !value)}
+                onClick={() => state.gemini.setShowGeminiKey((value) => !value)}
               >
-                {state.showGeminiKey() ? "Hide" : "Show"}
+                {state.gemini.showGeminiKey() ? "Hide" : "Show"}
               </button>
             </div>
           </div>
           <button
             class="button secondary-button settings-model-button"
             type="button"
-            disabled={state.geminiModelsLoading() || !state.geminiKey().trim()}
-            onClick={() => state.loadGeminiModels({ forceVerify: true })}
+            disabled={state.gemini.geminiModelsLoading() || !state.gemini.geminiKey().trim()}
+            onClick={() => state.gemini.loadGeminiModels({ forceVerify: true })}
           >
-            {state.geminiModelsLoading() ? "Checking supported models..." : "Verify Gemini models"}
+            {state.gemini.geminiModelsLoading() ? "Checking supported models..." : "Verify Gemini models"}
           </button>
           <p class="key-note">Gemini key and model selection stay in this browser.</p>
           <div class="field prompt-suffix-field">
@@ -144,8 +144,8 @@ export default function SettingsDialog(props) {
           <Show when={state.settingsHint()}>
             <div class={`settings-feedback hint ${state.settingsHintTone()}`}>{state.settingsHint()}</div>
           </Show>
-          <Show when={state.geminiStatus()}>
-            <div class={`settings-feedback hint ${state.geminiStatusTone()}`}>{state.geminiStatus()}</div>
+          <Show when={state.gemini.geminiStatus()}>
+            <div class={`settings-feedback hint ${state.gemini.geminiStatusTone()}`}>{state.gemini.geminiStatus()}</div>
           </Show>
         </div>
         <p class="muted small settings-version-line">

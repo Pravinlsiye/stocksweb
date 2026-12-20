@@ -5,6 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createRoot } from "solid-js";
 import { getStocksApiBaseUrl } from "../src/api/stocksClient.js";
+import { formatNewsTime } from "../src/components/newsFormat.js";
 import { createStocksState } from "../src/state/createStocksState.js";
 import {
   directionTone,
@@ -17,6 +18,12 @@ import {
   rupees,
   warningTone,
 } from "../src/utils/format.js";
+
+test("formatNewsTime shows a short India timestamp", () => {
+  assert.equal(formatNewsTime(""), "");
+  assert.equal(formatNewsTime("not-a-date"), "not-a-date");
+  assert.match(formatNewsTime("2026-12-14T05:00:00Z"), /14/);
+});
 
 test("formatting helpers avoid em-dash and en-dash characters", () => {
   assert.equal(num(null), "-");
@@ -145,7 +152,7 @@ test("createStocksState aborts in-flight symbol request on rapid switch, forward
   try {
     await createRoot(async (dispose) => {
       const state = createStocksState();
-      state.setMonitorIntervalSec(0); // Pause timer in unit test
+      state.monitor.setMonitorIntervalSec(0); // Pause timer in unit test
       state.setKey("test-key");
       const ok = await state.connect();
       assert.equal(ok, true);
@@ -161,11 +168,11 @@ test("createStocksState aborts in-flight symbol request on rapid switch, forward
       await pReliance;
 
       assert.equal(abortedReliance, true);
-      assert.equal(state.monitorData()?.symbol, "NIFTY 50");
-      assert.equal(state.monitorRefreshError(), "");
+      assert.equal(state.monitor.monitorData()?.symbol, "NIFTY 50");
+      assert.equal(state.monitor.monitorRefreshError(), "");
 
       // Track position and verify tracked_at + initial_sl (from entry_radar.stop_loss) are sent
-      await state.trackPosition("LONG", 24150.0, 75);
+      await state.monitor.trackPosition("LONG", 24150.0, 75);
       const lastBody = postedBodies[postedBodies.length - 1];
       assert.equal(lastBody.symbol, "NIFTY 50");
       assert.equal(lastBody.position.quantity, 75);
@@ -174,10 +181,10 @@ test("createStocksState aborts in-flight symbol request on rapid switch, forward
 
       // Simulate transient poll failure: stale snapshot remains visible WITH explicit monitorRefreshError
       shouldFailNext = true;
-      const retryOk = await state.refreshMonitorNow();
+      const retryOk = await state.monitor.refreshMonitorNow();
       assert.equal(retryOk, false);
-      assert.equal(state.monitorData()?.symbol, "NIFTY 50");
-      assert.match(state.monitorRefreshError(), /Gateway timeout/);
+      assert.equal(state.monitor.monitorData()?.symbol, "NIFTY 50");
+      assert.match(state.monitor.monitorRefreshError(), /Gateway timeout/);
 
       state.dispose();
       dispose();
@@ -270,9 +277,9 @@ test("scanner mode runs without a stock symbol, aborts stale tab scans, and hand
   try {
     await createRoot(async (dispose) => {
       const state = createStocksState();
-      assert.equal(typeof state.scannerPreferencesSupported, "function");
-      state.setScannerIntervalSec(0);
-      state.setMonitorIntervalSec(0);
+      assert.equal(typeof state.scanner.scannerPreferencesSupported, "function");
+      state.scanner.setScannerIntervalSec(0);
+      state.monitor.setMonitorIntervalSec(0);
       state.setKey("test-key");
       await state.connect();
 
@@ -288,18 +295,18 @@ test("scanner mode runs without a stock symbol, aborts stale tab scans, and hand
       assert.equal(scannerBodies[0].measure, "net");
       assert.equal(scannerBodies[0].direction, "both");
       assert.equal(scannerBodies[0].limit, 60);
-      assert.equal(state.scannerFilters().pageSize, 10);
+      assert.equal(state.scanner.scannerFilters().pageSize, 10);
 
-      state.updateScannerFilters({ pageSize: 25 }, { autoFetch: false });
-      assert.equal(state.scannerFilters().pageSize, 25);
+      state.scanner.updateScannerFilters({ pageSize: 25 }, { autoFetch: false });
+      assert.equal(state.scanner.scannerFilters().pageSize, 25);
 
       // Rapidly switch category to losers while burst_1m is still in flight
-      state.selectScannerCategory("losers");
+      state.scanner.selectScannerCategory("losers");
       if (resolveBurstScan) resolveBurstScan();
       await new Promise((r) => setTimeout(r, 15));
 
       assert.equal(abortedBurstScan, true);
-      assert.equal(state.scannerData()?.category, "losers");
+      assert.equal(state.scanner.scannerData()?.category, "losers");
       assert.equal(scannerBodies[1].min_1m_rs, 5);
       assert.equal(scannerBodies[1].category, "losers");
 
@@ -312,7 +319,7 @@ test("scanner mode runs without a stock symbol, aborts stale tab scans, and hand
       assert.equal(monitorBodies.length, 1);
       assert.equal(monitorBodies[0].symbol, "KSHINTL");
       assert.equal(monitorBodies[0].allow_unlisted, true);
-      assert.equal(state.monitorData()?.symbol, "KSHINTL");
+      assert.equal(state.monitor.monitorData()?.symbol, "KSHINTL");
 
       state.dispose();
       dispose();
@@ -378,9 +385,9 @@ test("a saved-views error other than 404 keeps the bar", async () => {
     await createRoot(async (dispose) => {
       const state = createStocksState();
       state.setKey("test-key");
-      assert.equal(await state.loadScannerPreferences(), false);
-      assert.equal(state.scannerPreferencesSupported(), true);
-      assert.match(state.scannerPreferencesHint(), /Saved filters unavailable/);
+      assert.equal(await state.scanner.loadScannerPreferences(), false);
+      assert.equal(state.scanner.scannerPreferencesSupported(), true);
+      assert.match(state.scanner.scannerPreferencesHint(), /Saved filters unavailable/);
       state.dispose();
       dispose();
     });

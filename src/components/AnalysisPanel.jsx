@@ -33,9 +33,9 @@ export default function AnalysisPanel(props) {
               CSV bar: {formatBarTimestamp(state.selectedStockMeta().last_bar)}
             </span>
           </Show>
-          <Show when={isScanner() && state.scannerData()?.total_candidates}>
+          <Show when={isScanner() && state.scanner.scannerData()?.total_candidates}>
             <span class="bar-freshness">
-              NSE matched: {state.scannerData().total_candidates}
+              NSE matched: {state.scanner.scannerData().total_candidates}
             </span>
           </Show>
           <span class="symbol-count">{state.symbols().length} in watchlist</span>
@@ -73,9 +73,9 @@ export default function AnalysisPanel(props) {
           >
             <select
               id="symbolOrUniverse"
-              value={state.scannerFilters().universe || "nse_all"}
+              value={state.scanner.scannerFilters().universe || "nse_all"}
               onChange={(event) =>
-                state.updateScannerFilters({ universe: event.currentTarget.value })
+                state.scanner.updateScannerFilters({ universe: event.currentTarget.value })
               }
             >
               <option value="nse_all">All NSE live equities (auto-discover movers)</option>

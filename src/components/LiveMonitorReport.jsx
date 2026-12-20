@@ -20,7 +20,7 @@ const INTERVAL_OPTIONS = [
 
 export default function LiveMonitorReport(props) {
   const state = props.state;
-  const r = () => state.monitorData();
+  const r = () => state.monitor.monitorData();
 
   const [draftSymbol, setDraftSymbol] = createSignal("");
   const [draftSide, setDraftSide] = createSignal("LONG");
@@ -28,7 +28,7 @@ export default function LiveMonitorReport(props) {
   const [draftQty, setDraftQty] = createSignal("100");
 
   createEffect(() => {
-    const activePos = state.activeTrackedPosition();
+    const activePos = state.monitor.activeTrackedPosition();
     const currentReport = r();
     const sym = currentReport?.symbol || "";
     if (activePos) {
@@ -47,7 +47,7 @@ export default function LiveMonitorReport(props) {
     const price = Number(draftEntry());
     const qty = Math.max(1, Math.round(Number(draftQty()) || 100));
     if (!Number.isFinite(price) || price <= 0) return;
-    void state.trackPosition(draftSide(), price, qty);
+    void state.monitor.trackPosition(draftSide(), price, qty);
   }
 
   return (
@@ -65,11 +65,11 @@ export default function LiveMonitorReport(props) {
             : monitorActionTone(radar().action);
 
         const pauseNote = () => {
-          const reason = state.monitorPausedReason();
-          if (state.monitorIntervalSec() === 0) return "Auto-refresh paused";
+          const reason = state.monitor.monitorPausedReason();
+          if (state.monitor.monitorIntervalSec() === 0) return "Auto-refresh paused";
           if (reason === "market-closed") return "NSE closed - auto-poll paused";
           if (reason === "tab-hidden") return "Paused in background tab";
-          return `Every ${state.monitorIntervalSec()}s`;
+          return `Every ${state.monitor.monitorIntervalSec()}s`;
         };
 
         return (
@@ -77,7 +77,7 @@ export default function LiveMonitorReport(props) {
             <header class="report-head monitor-head">
               <div class="monitor-title-group">
                 <span
-                  class={`live-indicator ${rep().market_open && state.monitorIntervalSec() > 0 ? "active" : "idle"}`}
+                  class={`live-indicator ${rep().market_open && state.monitor.monitorIntervalSec() > 0 ? "active" : "idle"}`}
                   aria-hidden="true"
                 />
                 <strong>{rep().symbol} Live Monitor</strong>
@@ -94,19 +94,19 @@ export default function LiveMonitorReport(props) {
                 <span class="muted small monitor-cadence-note">{pauseNote()}</span>
                 <button
                   type="button"
-                  class={`symbol-chip sound-toggle-chip ${state.monitorSoundEnabled() ? "active" : ""}`}
-                  aria-pressed={state.monitorSoundEnabled()}
-                  onClick={() => state.setMonitorSoundEnabled(!state.monitorSoundEnabled())}
+                  class={`symbol-chip sound-toggle-chip ${state.monitor.monitorSoundEnabled() ? "active" : ""}`}
+                  aria-pressed={state.monitor.monitorSoundEnabled()}
+                  onClick={() => state.monitor.setMonitorSoundEnabled(!state.monitor.monitorSoundEnabled())}
                   title="Toggle audio chime on urgent Entry or Exit transitions"
                 >
-                  {state.monitorSoundEnabled() ? "Chime: On" : "Chime: Off"}
+                  {state.monitor.monitorSoundEnabled() ? "Chime: On" : "Chime: Off"}
                 </button>
                 <label class="sr-only" for="monitorCadence">Refresh cadence</label>
                 <select
                   id="monitorCadence"
                   class="monitor-interval-select"
-                  value={String(state.monitorIntervalSec())}
-                  onChange={(e) => state.setMonitorIntervalSec(Number(e.currentTarget.value))}
+                  value={String(state.monitor.monitorIntervalSec())}
+                  onChange={(e) => state.monitor.setMonitorIntervalSec(Number(e.currentTarget.value))}
                 >
                   <For each={INTERVAL_OPTIONS}>
                     {(opt) => <option value={String(opt.value)}>{opt.label}</option>}
@@ -115,7 +115,7 @@ export default function LiveMonitorReport(props) {
                 <button
                   type="button"
                   class="button secondary-button compact-button"
-                  onClick={() => state.refreshMonitorNow()}
+                  onClick={() => state.monitor.refreshMonitorNow()}
                 >
                   {state.isRunning() ? "Updating..." : "Refresh now"}
                 </button>
@@ -123,17 +123,17 @@ export default function LiveMonitorReport(props) {
             </header>
 
             <div class="report-body">
-              <Show when={state.monitorRefreshError()}>
+              <Show when={state.monitor.monitorRefreshError()}>
                 {(errMsg) => (
                   <div class="monitor-stale-banner" role="alert">
                     <div>
                       <strong>LIVE REFRESH FAILED - DATA MAY BE STALE:</strong> {errMsg()}. Displaying last snapshot from{" "}
-                      <b>{state.lastMonitorSuccessAt() || rep().last_bar_time}</b>. Verify live quotes on your broker terminal.
+                      <b>{state.monitor.lastMonitorSuccessAt() || rep().last_bar_time}</b>. Verify live quotes on your broker terminal.
                     </div>
                     <button
                       type="button"
                       class="button secondary-button compact-button"
-                      onClick={() => state.refreshMonitorNow()}
+                      onClick={() => state.monitor.refreshMonitorNow()}
                     >
                       Retry now
                     </button>
@@ -142,7 +142,7 @@ export default function LiveMonitorReport(props) {
               </Show>
 
               <div class="sr-only" aria-live="assertive" aria-atomic="true">
-                {state.urgentMonitorAlert() ? `${state.urgentMonitorAlert().tag}: ${state.urgentMonitorAlert().text}` : ""}
+                {state.monitor.urgentMonitorAlert() ? `${state.monitor.urgentMonitorAlert().tag}: ${state.monitor.urgentMonitorAlert().text}` : ""}
               </div>
 
               <div class={`verdict ${bannerTone() === "warn" ? "" : bannerTone()}`}>
@@ -305,14 +305,14 @@ export default function LiveMonitorReport(props) {
                           <button
                             type="button"
                             class="button primary-button compact-button"
-                            onClick={() => state.trackPosition("LONG", micro().ltp, Number(draftQty()) || 100)}
+                            onClick={() => state.monitor.trackPosition("LONG", micro().ltp, Number(draftQty()) || 100)}
                           >
                             Track Long @ ₹{num(micro().ltp)}
                           </button>
                           <button
                             type="button"
                             class="button secondary-button compact-button"
-                            onClick={() => state.trackPosition("SHORT", micro().ltp, Number(draftQty()) || 100)}
+                            onClick={() => state.monitor.trackPosition("SHORT", micro().ltp, Number(draftQty()) || 100)}
                           >
                             Track Short @ ₹{num(micro().ltp)}
                           </button>
@@ -332,7 +332,7 @@ export default function LiveMonitorReport(props) {
                           <button
                             type="button"
                             class="job-remove-button"
-                            onClick={() => state.clearTrackedPosition()}
+                            onClick={() => state.monitor.clearTrackedPosition()}
                           >
                             Close trade
                           </button>
@@ -474,11 +474,11 @@ export default function LiveMonitorReport(props) {
                 <section class="report-pane">
                   <h3>Session Signal Feed</h3>
                   <Show
-                    when={state.monitorEvents().length}
+                    when={state.monitor.monitorEvents().length}
                     fallback={<p class="muted small">Watching for key level breaks and momentum transitions...</p>}
                   >
                     <ul class="monitor-event-list">
-                      <For each={state.monitorEvents()}>
+                      <For each={state.monitor.monitorEvents()}>
                         {(ev) => (
                           <li class="monitor-event-item">
                             <span class="monitor-event-time">{ev.time}</span>
