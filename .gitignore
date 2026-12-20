@@ -4,3 +4,6 @@ Thumbs.db
 node_modules/
 dist/
 dist-site/
+test-results/
+playwright-report/
+blob-report/
