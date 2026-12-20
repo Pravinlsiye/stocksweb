@@ -5,6 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createRoot } from "solid-js";
 import { getStocksApiBaseUrl } from "../src/api/stocksClient.js";
+import { formatNewsTime } from "../src/components/newsFormat.js";
 import { createStocksState } from "../src/state/createStocksState.js";
 import {
   directionTone,
@@ -17,6 +18,12 @@ import {
   rupees,
   warningTone,
 } from "../src/utils/format.js";
+
+test("formatNewsTime shows a short India timestamp", () => {
+  assert.equal(formatNewsTime(""), "");
+  assert.equal(formatNewsTime("not-a-date"), "not-a-date");
+  assert.match(formatNewsTime("2026-12-14T05:00:00Z"), /14/);
+});
 
 test("formatting helpers avoid em-dash and en-dash characters", () => {
   assert.equal(num(null), "-");

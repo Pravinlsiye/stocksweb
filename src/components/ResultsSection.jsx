@@ -3,6 +3,7 @@ import JobReports from "./JobReports";
 import LiveMonitorReport from "./LiveMonitorReport";
 import MarketScannerReport from "./MarketScannerReport";
 import AgentPromptPanel from "./AgentPromptPanel";
+import NewsColumn from "./NewsColumn";
 
 function AnalysisSkeleton(props) {
   return (
@@ -38,6 +39,14 @@ export default function ResultsSection(props) {
   const state = props.state;
   const isMonitorMode = () => state.analysisType() === "monitor";
   const isScannerMode = () => state.analysisType() === "scanner";
+  const isIntradayMode = () => state.analysisType() === "intraday";
+  const reportSymbol = () => {
+    const hit = (state.jobResults() || []).find((result) => result?.data?.symbol);
+    return String(hit?.data?.symbol || state.symbol() || "").trim().toUpperCase();
+  };
+  const monitorSymbol = () => String(
+    state.monitor.monitorData()?.symbol || state.symbol() || "",
+  ).trim().toUpperCase();
 
   return (
     <section class="results-section" aria-labelledby="resultsHeading">
@@ -104,12 +113,27 @@ export default function ResultsSection(props) {
             <Show
               when={isMonitorMode()}
               fallback={
-                <div class="reports-stack">
-                  <JobReports results={state.jobResults()} error={state.jobError()} />
-                </div>
+                <Show
+                  when={isIntradayMode()}
+                  fallback={
+                    <div class="reports-stack">
+                      <JobReports results={state.jobResults()} error={state.jobError()} />
+                    </div>
+                  }
+                >
+                  <div class="insight-layout">
+                    <div class="reports-stack">
+                      <JobReports results={state.jobResults()} error={state.jobError()} />
+                    </div>
+                    <NewsColumn state={state} symbol={reportSymbol()} />
+                  </div>
+                </Show>
               }
             >
-              <LiveMonitorReport state={state} />
+              <div class="insight-layout">
+                <LiveMonitorReport state={state} />
+                <NewsColumn state={state} symbol={monitorSymbol()} />
+              </div>
             </Show>
           </Show>
         </Show>

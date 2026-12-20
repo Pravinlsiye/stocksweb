@@ -16,6 +16,16 @@
   border-bottom: 1px solid var(--line);
 }
 
+.ai-panel.collapsed .ai-panel-head {
+  border-bottom: 0;
+}
+
+.ai-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .copy-button {
   min-height: 36px;
   padding: 0 12px;

@@ -1,7 +1,11 @@
 import { createEffect, createMemo, createSignal, For, onMount, Show } from "solid-js";
+import { readStoredValue, writeStoredValue } from "../state/storage.js";
+
+const CHAT_COLLAPSED_STORAGE = "stocksweb.chatCollapsed";
 
 export default function AgentPromptPanel(props) {
   const state = props.state;
+  const [collapsed, setCollapsed] = createSignal(readStoredValue(CHAT_COLLAPSED_STORAGE) === "1");
   const [copyStatus, setCopyStatus] = createSignal("");
   const [copiedMessageId, setCopiedMessageId] = createSignal("");
   const [editablePrompt, setEditablePrompt] = createSignal("");
@@ -88,21 +92,42 @@ export default function AgentPromptPanel(props) {
     }
   }
 
+  function toggleCollapsed() {
+    const next = !collapsed();
+    setCollapsed(next);
+    writeStoredValue(CHAT_COLLAPSED_STORAGE, next ? "1" : "");
+  }
+
   return (
-    <section class="ai-panel agent-prompt-panel" aria-labelledby="agentPromptTitle">
+    <section class={`ai-panel agent-prompt-panel ${collapsed() ? "collapsed" : ""}`} aria-labelledby="agentPromptTitle">
       <div class="ai-panel-head">
         <div>
           <h2 id="agentPromptTitle">Evidence review chat</h2>
-          <p class="panel-subcopy">Ask Gemini to review the active report (no live web search).</p>
+          <Show when={!collapsed()}>
+            <p class="panel-subcopy">Ask Gemini to review the active report (no live web search).</p>
+          </Show>
         </div>
-        <button
-          class="button secondary-button copy-button"
-          type="button"
-          onClick={copyPrompt}
-        >
-          {copyStatus() || "Copy prompt JSON"}
-        </button>
+        <div class="ai-panel-actions">
+          <button
+            class="button secondary-button compact-button"
+            type="button"
+            aria-expanded={!collapsed()}
+            onClick={toggleCollapsed}
+          >
+            {collapsed() ? "Show chat" : "Hide chat"}
+          </button>
+          <Show when={!collapsed()}>
+            <button
+              class="button secondary-button copy-button"
+              type="button"
+              onClick={copyPrompt}
+            >
+              {copyStatus() || "Copy prompt JSON"}
+            </button>
+          </Show>
+        </div>
       </div>
+      <Show when={!collapsed()}>
 
       <div class="usage-strip" aria-label="Gemini token usage">
         <div class="usage-cell">
@@ -318,6 +343,7 @@ export default function AgentPromptPanel(props) {
           </form>
         </div>
       </div>
+      </Show>
     </section>
   );
 }
