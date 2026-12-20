@@ -171,12 +171,13 @@ export function createScannerSlice(deps) {
       setScannerPreferencesHint("");
       return true;
     } catch (error) {
-      setScannerPreferencesSupported(false);
       if (error?.status === 404) {
+        setScannerPreferencesSupported(false);
         setScannerPreferencesHint("");
-      } else {
-        setScannerPreferencesHint(`Saved filters unavailable: ${error.message}`);
+        return false;
       }
+      setScannerPreferencesSupported(true);
+      setScannerPreferencesHint(`Saved filters unavailable: ${error.message}`);
       return false;
     }
   }

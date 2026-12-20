@@ -361,6 +361,34 @@ test("a new API address is used only after Save and connect", async () => {
   }
 });
 
+test("a saved-views error other than 404 keeps the bar", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.endsWith("/symbols")) return new Response(JSON.stringify(["RELIANCE"]), { status: 200 });
+    if (u.endsWith("/stocks")) return new Response(JSON.stringify([]), { status: 200 });
+    if (u.endsWith("/health")) return new Response(JSON.stringify({ status: "ok" }), { status: 200 });
+    if (u.includes("/jobs")) return new Response(JSON.stringify([]), { status: 200 });
+    if (u.includes("/scanner/preferences")) {
+      return new Response(JSON.stringify({ detail: "unavailable" }), { status: 500 });
+    }
+    return new Response("{}", { status: 200 });
+  };
+  try {
+    await createRoot(async (dispose) => {
+      const state = createStocksState();
+      state.setKey("test-key");
+      assert.equal(await state.loadScannerPreferences(), false);
+      assert.equal(state.scannerPreferencesSupported(), true);
+      assert.match(state.scannerPreferencesHint(), /Saved filters unavailable/);
+      state.dispose();
+      dispose();
+    });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 test("opening a refresh job leaves market movers so the report can show", async () => {
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url) => {
