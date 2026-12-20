@@ -75,6 +75,10 @@
   color: var(--accent-strong);
 }
 
+.news-description {
+  margin: 0;
+}
+
 .report {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
