@@ -18,8 +18,7 @@ export function createJobActions(deps) {
     setRunStatusTone,
     setRunHint,
     setRunHintTone,
-    setJobError,
-    setJobResults,
+    showJob,
     setJobs,
     setSettingsHint,
     setSettingsHintTone,
@@ -27,6 +26,13 @@ export function createJobActions(deps) {
     monitor,
     scanner,
   } = deps;
+
+  let analysis;
+  function cancelAnalysis() {
+    analysis?.abort();
+    analysis = null;
+    setIsRunning(false);
+  }
 
   async function refreshJobs(apiKeyOverride) {
     const activeKey = typeof apiKeyOverride === "string" ? apiKeyOverride : key().trim();
@@ -62,22 +68,27 @@ export function createJobActions(deps) {
   }
 
   async function openJob(jobId) {
+    cancelAnalysis();
+    analysis = new AbortController();
+    const { signal } = analysis;
     try {
-      const job = await apiRequest(key().trim(), `/jobs/${jobId}`);
+      const job = await apiRequest(key().trim(), `/jobs/${jobId}`, { signal });
+      if (signal.aborted) return false;
       monitor.stopMonitorLoop();
       scanner.stopScannerLoop();
       if (job.symbol && job.symbol !== "ALL") setSymbol(job.symbol);
       if (job.type === "intraday" || job.type === "predict" || job.type === "nextbar") {
         setAnalysisType(job.type);
-      } else if (analysisType() === "scanner" || analysisType() === "monitor") {
+      } else {
         setAnalysisType("intraday");
       }
+      setRunHint("");
       setRunStatus(job.status);
       setRunStatusTone(job.status === "succeeded" ? "up" : job.status === "failed" ? "down" : "run");
-      setJobError(job.error || "");
-      setJobResults(job.results || []);
+      showJob(job);
       return true;
     } catch (error) {
+      if (signal.aborted) return false;
       setRunHint(`Could not load job: ${error.message}`);
       setRunHintTone("bad");
       return false;
@@ -85,19 +96,21 @@ export function createJobActions(deps) {
   }
 
   async function waitForJob(jobId, startedAt, options = {}) {
-    const { onProgress } = options;
+    const { onProgress, signal } = options;
     for (;;) {
-      const job = await apiRequest(key().trim(), `/jobs/${jobId}`);
+      signal?.throwIfAborted();
+      const job = await apiRequest(key().trim(), `/jobs/${jobId}`, { signal });
+      signal?.throwIfAborted();
       if (job.status === "succeeded" || job.status === "failed") return job;
       const seconds = Math.round((Date.now() - startedAt) / 1000);
       const prog = job.progress;
       if (prog && typeof prog.completed === "number" && prog.total > 0) {
-        setRunStatus(`${job.status} ${prog.completed}/${prog.total} (${prog.percent ?? 0}%)`);
+        if (signal) setRunStatus(`${job.status} ${prog.completed}/${prog.total} (${prog.percent ?? 0}%)`);
         onProgress?.(prog, seconds);
-      } else {
+      } else if (signal) {
         setRunStatus(`${job.status} (${seconds}s)`);
       }
-      setRunStatusTone("run");
+      if (signal) setRunStatusTone("run");
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     }
   }
@@ -115,8 +128,6 @@ export function createJobActions(deps) {
       return;
     }
     if (isRunning()) return;
-    monitor.stopMonitorLoop();
-    scanner.stopScannerLoop();
     const normalized = symbol().trim().toUpperCase();
     if (!symbols().includes(normalized)) {
       setRunHint(`"${normalized || "Symbol"}" is not in the available list.`);
@@ -124,8 +135,11 @@ export function createJobActions(deps) {
       return;
     }
     rememberSymbol(normalized);
+    analysis?.abort();
+    analysis = new AbortController();
+    const { signal } = analysis;
+    const body = JSON.stringify({ type: analysisType(), symbol: normalized });
     setRunHint("");
-    setJobError("");
     setIsRunning(true);
     setRunStatus("analyzing");
     setRunStatusTone("run");
@@ -134,20 +148,20 @@ export function createJobActions(deps) {
       let job;
       try {
         job = await apiRequest(key().trim(), "/analyze", {
-          method: "POST",
-          body: JSON.stringify({ type: analysisType(), symbol: normalized }),
+          method: "POST", body, signal,
         });
       } catch (directError) {
+        if (signal.aborted) return;
         if (directError?.status !== 404 && directError?.status !== 405) {
           throw directError;
         }
         setRunStatus("queued");
         const accepted = await apiRequest(key().trim(), "/jobs", {
-          method: "POST",
-          body: JSON.stringify({ type: analysisType(), symbol: normalized }),
+          method: "POST", body, signal,
         });
-        job = await waitForJob(accepted.id, startedAt);
+        job = await waitForJob(accepted.id, startedAt, { signal });
       }
+      if (signal.aborted) return;
       const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(1);
       setRunStatus(
         job.status === "succeeded"
@@ -155,16 +169,16 @@ export function createJobActions(deps) {
           : `Failed after ${elapsedSec}s`,
       );
       setRunStatusTone(job.status === "succeeded" ? "up" : "down");
-      setJobError(job.error || "");
-      setJobResults(job.results || []);
+      showJob(job);
       void refreshJobs();
     } catch (error) {
+      if (signal.aborted) return;
       setRunStatus("error");
       setRunStatusTone("down");
       setRunHint(error.message);
       setRunHintTone("bad");
     } finally {
-      setIsRunning(false);
+      if (!signal.aborted) setIsRunning(false);
     }
   }
 
@@ -236,5 +250,5 @@ export function createJobActions(deps) {
     }
   }
 
-  return { refreshJobs, removeJob, openJob, runAnalysis, refreshMarketData };
+  return { refreshJobs, removeJob, openJob, runAnalysis, cancelAnalysis, refreshMarketData };
 }

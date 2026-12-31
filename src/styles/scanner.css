@@ -7,21 +7,22 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 12px 18px;
+  gap: 4px;
+  padding: 8px 0 0;
   border-bottom: 1px solid var(--line);
-  background: var(--surface-2);
+  background: transparent;
 }
 
 .scanner-tab {
-  height: 32px;
-  padding: 0 13px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-md);
+  min-height: 42px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
   color: var(--muted);
-  background: var(--surface-1);
-  font-size: 12px;
-  font-weight: 650;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
   transition:
     background-color 140ms var(--ease-out),
@@ -35,13 +36,13 @@
 }
 
 .scanner-tab.active {
-  color: var(--accent-strong);
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
 }
 
 .scanner-filter-bar {
-  padding: 14px 18px;
+  padding: 14px 0;
   border-bottom: 1px solid var(--line);
   background: var(--surface-1);
 }
@@ -72,8 +73,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 0 18px 12px;
-  background: var(--surface-2);
+  padding: 4px 0 10px;
+  background: transparent;
 }
 
 .scanner-head .scanner-view-select {
@@ -140,8 +141,8 @@
 
 .scanner-preset-label {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 650;
+  font-size: 12px;
+  font-weight: 500;
   margin-right: 2px;
 }
 

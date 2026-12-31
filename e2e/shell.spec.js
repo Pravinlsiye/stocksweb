@@ -58,14 +58,14 @@ test("Given a connected workspace, When Disconnect is clicked, Then the header r
 
 test("Given focus is outside a field, When slash is pressed, Then the symbol field is focused", async ({ page }) => {
   await connectWorkspace(page);
-  await page.getByRole("heading", { name: "Market signals" }).click();
+  await page.getByRole("heading", { name: "Intraday call" }).click();
   await page.keyboard.press("/");
-  await expect(page.getByLabel(/Symbol/)).toBeFocused();
+  await expect(page.getByLabel("Symbol", { exact: true })).toBeFocused();
 });
 
 test("Given a symbol that is not in the watchlist, When analysis runs, Then the hint names the missing symbol", async ({ page }) => {
   await connectWorkspace(page);
-  await page.getByLabel(/Symbol/).fill("ZZZZ");
+  await page.getByLabel("Symbol", { exact: true }).fill("ZZZZ");
   await page.getByRole("button", { name: "Run analysis" }).click();
   await expect(page.getByText('"ZZZZ" is not in the available list.')).toBeVisible();
 });
@@ -76,6 +76,15 @@ test("Given the default theme, When the theme button is clicked, Then the label 
   await expect(theme).toHaveText("Theme: Auto");
   await theme.click();
   await expect(theme).toHaveText("Theme: Light");
+});
+
+test("Given a selected theme, When the workspace reloads, Then the theme choice persists", async ({ page }) => {
+  await connectWorkspace(page);
+  await page.getByRole("button", { name: /Theme:/ }).click();
+  await expect(page.getByRole("button", { name: "Theme: Light" })).toBeVisible();
+  await page.reload();
+
+  await expect(page.getByRole("button", { name: "Theme: Light" })).toBeVisible();
 });
 
 test("Given no connection, When the header is visible, Then Queue stays disabled", async ({ page }) => {
@@ -120,7 +129,7 @@ test("Given a finished intraday job, When it is opened from the queue, Then the 
     }],
   }];
   await connectWorkspace(page);
-  await page.getByLabel("Mode", { exact: true }).selectOption("scanner");
+  await page.getByRole("tab", { name: "Market movers", exact: true }).click();
   await page.getByRole("button", { name: "Queue" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Succeeded RELIANCE intraday" }).click();
   await expect(page.getByText("Intraday call: RELIANCE")).toBeVisible();
@@ -151,13 +160,13 @@ test("Given a connected workspace, When Sync all CSVs finishes, Then the hint re
 
 test("Given RELIANCE is selected, When its CSV sync finishes, Then the hint counts the new bars", async ({ page }) => {
   await connectWorkspace(page);
-  await page.getByLabel(/Symbol/).fill("RELIANCE");
+  await page.getByLabel("Symbol", { exact: true }).fill("RELIANCE");
   await page.getByRole("button", { name: "Sync RELIANCE" }).click();
   await expect(page.getByText("Updated RELIANCE (+3 new bars).")).toBeVisible();
 });
 
 test("Given preferences are missing, When Market movers opens, Then the saved-filters error stays hidden", async ({ page }) => {
   await connectWorkspace(page);
-  await page.getByLabel("Mode", { exact: true }).selectOption("scanner");
+  await page.getByRole("tab", { name: "Market movers", exact: true }).click();
   await expect(page.getByText("Saved filters unavailable")).toHaveCount(0);
 });

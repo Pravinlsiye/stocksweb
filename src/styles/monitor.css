@@ -38,11 +38,11 @@
   height: 32px;
   padding: 0 8px;
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   color: var(--ink);
   background: var(--surface-input);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   outline: none;
   transition: border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
@@ -176,15 +176,15 @@
 
 .position-form .field input,
 .position-form .field select {
-  height: 34px;
-  padding: 0 8px;
-  font-size: 12px;
+  height: 40px;
+  padding: 0 10px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
 
 .pos-apply-btn {
-  height: 34px;
-  min-height: 34px;
+  height: 40px;
+  min-height: 40px;
 }
 
 .prob-bar {
@@ -233,10 +233,8 @@
 
 .compact-table th {
   color: var(--muted);
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .monitor-tech-kv {

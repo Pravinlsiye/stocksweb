@@ -14,7 +14,7 @@
 .news-column {
   width: min(320px, 34vw);
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   background: var(--surface-1);
   overflow: hidden;
 }
@@ -30,7 +30,7 @@
   gap: 12px;
   padding: 12px 14px;
   border-bottom: 1px solid var(--line);
-  background: var(--surface-2);
+  background: var(--surface-1);
 }
 
 .news-column.collapsed .news-column-head {
@@ -39,7 +39,8 @@
 
 .news-column-head h2 {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .news-column-body {
@@ -65,9 +66,9 @@
 
 .news-list a {
   color: inherit;
-  font-size: 13px;
-  font-weight: 650;
-  line-height: 1.35;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.4;
   text-decoration: none;
 }
 
@@ -77,7 +78,7 @@
 
 .report {
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   background: var(--surface-1);
   overflow: hidden;
 }
@@ -89,11 +90,12 @@
   gap: 16px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--line);
-  background: var(--surface-2);
+  background: var(--surface-1);
 }
 
 .report-head strong {
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .report-body {
@@ -127,8 +129,8 @@
 
 .verdict .big {
   margin-top: 2px;
-  font-size: 20px;
-  font-weight: 800;
+  font-size: 22px;
+  font-weight: 600;
   letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
 }
@@ -163,10 +165,8 @@
 
 .decision-strip span {
   color: var(--muted);
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .decision-strip strong {
@@ -186,13 +186,12 @@
 .warning-chip {
   display: inline-flex;
   align-items: center;
-  min-height: 22px;
-  padding: 0 8px;
+  min-height: 26px;
+  padding: 0 9px;
   border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 550;
 }
 
 .warning-chip.up {
@@ -251,11 +250,10 @@
 
 .report-pane h3 {
   margin: 0 0 12px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 /* Price ladder */
@@ -345,9 +343,9 @@
   align-items: center;
   min-height: 24px;
   padding: 0 9px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 550;
   font-variant-numeric: tabular-nums;
   background: var(--surface-2);
   color: var(--muted);
@@ -609,9 +607,8 @@
 
 .pattern-next-item span {
   color: var(--muted);
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .pattern-next-item strong {
@@ -667,7 +664,7 @@
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -684,8 +681,8 @@ tbody tr:last-child td {
 
 th {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 650;
+  font-size: 12px;
+  font-weight: 550;
 }
 
 th:first-child,
@@ -711,6 +708,31 @@ td:first-child {
   background: var(--danger-soft);
   white-space: pre-wrap;
   font-size: 12px;
+}
+
+.job-error-list {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding-left: 18px;
+}
+
+.job-error-list summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+
+.job-error-list pre {
+  max-height: 220px;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 10px;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  font: 12px/1.45 "Geist Variable", "Segoe UI", sans-serif;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .nextbar-share,

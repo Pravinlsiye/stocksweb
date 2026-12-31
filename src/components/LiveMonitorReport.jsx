@@ -67,8 +67,8 @@ export default function LiveMonitorReport(props) {
         const pauseNote = () => {
           const reason = state.monitor.monitorPausedReason();
           if (state.monitor.monitorIntervalSec() === 0) return "Auto-refresh paused";
-          if (reason === "market-closed") return "NSE closed - auto-poll paused";
-          if (reason === "tab-hidden") return "Paused in background tab";
+          if (reason === "market-closed") return "NSE closed. Refresh paused.";
+          if (reason === "tab-hidden") return "Paused while this tab is in the background.";
           return `Every ${state.monitor.monitorIntervalSec()}s`;
         };
 
@@ -112,13 +112,6 @@ export default function LiveMonitorReport(props) {
                     {(opt) => <option value={String(opt.value)}>{opt.label}</option>}
                   </For>
                 </select>
-                <button
-                  type="button"
-                  class="button secondary-button compact-button"
-                  onClick={() => state.monitor.refreshMonitorNow()}
-                >
-                  {state.isRunning() ? "Updating..." : "Refresh now"}
-                </button>
               </div>
             </header>
 
@@ -127,7 +120,7 @@ export default function LiveMonitorReport(props) {
                 {(errMsg) => (
                   <div class="monitor-stale-banner" role="alert">
                     <div>
-                      <strong>LIVE REFRESH FAILED - DATA MAY BE STALE:</strong> {errMsg()}. Displaying last snapshot from{" "}
+                      <strong>Live refresh failed.</strong> Data may be stale. {errMsg()} Last successful snapshot:{" "}
                       <b>{state.monitor.lastMonitorSuccessAt() || rep().last_bar_time}</b>. Verify live quotes on your broker terminal.
                     </div>
                     <button
@@ -197,12 +190,12 @@ export default function LiveMonitorReport(props) {
                       }`}
                     >
                       {rep().feed_status === "LIVE"
-                        ? `LIVE FEED${isNum(rep().lag_seconds) ? ` (${rep().lag_seconds}s lag)` : ""}`
+                        ? `Live feed${isNum(rep().lag_seconds) ? ` (${rep().lag_seconds}s lag)` : ""}`
                         : rep().feed_status === "DELAYED"
-                          ? `FEED DELAYED${isNum(rep().lag_seconds) ? ` (${rep().lag_seconds}s)` : ""}`
+                          ? `Feed delayed${isNum(rep().lag_seconds) ? ` (${rep().lag_seconds}s)` : ""}`
                           : rep().feed_status === "CSV_FALLBACK"
-                            ? "OFFLINE CSV FALLBACK"
-                            : "NSE CLOSED"}
+                            ? "Offline CSV data"
+                            : "NSE closed"}
                     </span>
                   </div>
                   <div>

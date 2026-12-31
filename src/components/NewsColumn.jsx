@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack, For, Show } from "solid-js";
 import { apiRequest } from "../api/stocksClient.js";
 import { readStoredValue, writeStoredValue } from "../state/storage.js";
 import { formatNewsTime } from "./newsFormat.js";
@@ -13,9 +13,10 @@ export default function NewsColumn(props) {
   const [collapsed, setCollapsed] = createSignal(readStoredValue(NEWS_COLLAPSED_STORAGE) === "1");
   let requestId = 0;
 
+  const ticker = createMemo(() => String(props.symbol || "").trim().toUpperCase());
   createEffect(() => {
-    const symbol = String(props.symbol || "").trim().toUpperCase();
-    const key = state.key().trim();
+    const symbol = ticker();
+    const key = untrack(state.key).trim();
     const current = ++requestId;
     if (!symbol || !key || !state.connected()) {
       setItems([]);

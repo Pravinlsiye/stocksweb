@@ -202,14 +202,6 @@ export default function MarketScannerReport(props) {
             <option value="60">Every 60s</option>
             <option value="0">Paused</option>
           </select>
-          <button
-            type="button"
-            class="button secondary-button compact-button"
-            disabled={!state.connected() || state.isRunning()}
-            onClick={() => state.scanner.refreshScannerNow()}
-          >
-            {state.isRunning() ? "Scanning..." : "Scan now"}
-          </button>
         </div>
 
         <Show when={typeof state.scanner.scannerPreferencesSupported === "function" && state.scanner.scannerPreferencesSupported()}>

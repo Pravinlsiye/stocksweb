@@ -29,3 +29,12 @@ test("Given a ticker that already exists, When Add symbol returns a conflict, Th
   await page.getByRole("button", { name: "Add symbol" }).click();
   await expect(page.getByText("TCS is already available and selected.")).toBeVisible();
 });
+
+test("Given Yahoo has no bars, When a symbol is added, Then the provider error is visible", async ({ page, api }) => {
+  api.addStatus = 503;
+  await connectWorkspace(page);
+  await page.getByLabel("NSE ticker").fill("NYKAA");
+  await page.getByRole("button", { name: "Add symbol" }).click();
+
+  await expect(page.getByText("Could not add NYKAA: Yahoo returned no bars")).toBeVisible();
+});

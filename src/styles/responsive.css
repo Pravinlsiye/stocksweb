@@ -1,15 +1,15 @@
 /* Gate all hover visuals to fine-pointer devices (prevents sticky tap hover on mobile) */
 @media (hover: hover) and (pointer: fine) {
-  .icon-button:hover:not(:disabled) {
-    background: oklch(34% 0.04 160);
+  .header-button:hover:not(:disabled) {
+    background: var(--surface-2);
   }
 
   .primary-button:hover:not(:disabled) {
-    background: oklch(37% 0.125 160);
+    background: var(--muted);
   }
 
   :root[data-theme="dark"] .primary-button:hover:not(:disabled) {
-    background: oklch(75% 0.135 158);
+    background: var(--accent-strong);
   }
 
   .secondary-button:hover:not(:disabled) {
@@ -20,6 +20,14 @@
   .symbol-chip:hover:not(:disabled) {
     border-color: var(--accent);
     color: var(--ink);
+  }
+
+  .mode-tab:hover:not(.active) {
+    color: var(--ink);
+  }
+
+  .watchlist-item:hover {
+    background: var(--surface-2);
   }
 
   .job-row:hover {
@@ -68,12 +76,61 @@
   }
 }
 
+@media (max-width: 1280px) {
+  .insight-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .news-column,
+  .news-column.collapsed {
+    width: auto;
+  }
+}
+
 @media (max-width: 900px) {
   .workspace {
     width: min(100% - 24px, 1200px);
   }
 
-  .workspace-grid,
+  .workstation-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "watchlist"
+      "main";
+    gap: 16px;
+  }
+
+  .watchlist-panel {
+    position: static;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-top: 1px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface-1);
+  }
+
+  .watchlist-actions {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .watchlist-actions .button {
+    width: auto;
+  }
+
+  .watchlist-list {
+    max-height: 260px;
+  }
+
+  .watchlist-add-form {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+
+  .watchlist-add-form .button {
+    width: auto;
+  }
+
   .report-columns.two-col,
   .report-columns.three-col,
   .insight-layout {
@@ -86,7 +143,7 @@
   }
 
   .analysis-controls {
-    grid-template-columns: minmax(0, 1fr) minmax(12.5rem, 15rem);
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .scanner-filter-grid {
@@ -105,20 +162,51 @@
     grid-column: 1 / -1;
   }
 
-  .run-button {
-    grid-column: 1 / -1;
-  }
+  .run-button { grid-column: auto; }
 }
 
 @media (max-width: 600px) {
   .app-header {
-    height: 58px;
-    padding: 0 14px;
+    min-height: 58px;
+    padding: 9px 12px;
+    flex-wrap: wrap;
   }
 
-  .brand-subtitle,
-  .connection-status {
+  .brand-version {
     display: none;
+  }
+
+  .header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .connection-status {
+    display: inline-flex;
+    min-height: 34px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  .header-button {
+    min-height: 44px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+
+  .button,
+  .symbol-chip,
+  .show-key-button,
+  .close-button,
+  .job-remove-button,
+  .chat-mini-action,
+  .scanner-page-btn,
+  .monitor-interval-select {
+    min-height: 44px;
+  }
+
+  .show-key-button {
+    height: 44px;
   }
 
   .workspace {
@@ -131,12 +219,12 @@
     gap: 12px;
   }
 
-  .workspace-actions {
-    width: 100%;
+  .workspace-heading h1 {
+    font-size: clamp(30px, 9vw, 36px);
   }
 
-  .workspace-actions .button {
-    flex: 1 1 auto;
+  .symbol-meta {
+    flex-wrap: wrap;
   }
 
   .analysis-controls,
@@ -148,6 +236,43 @@
   .field.narrow,
   .run-button {
     min-width: 0;
+    width: 100%;
+  }
+
+  .analysis-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .watchlist-panel {
+    padding: 10px;
+  }
+
+  .watchlist-actions .button {
+    flex: 1 1 130px;
+  }
+
+  .watchlist-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: 280px;
+    overflow: auto;
+  }
+
+  .watchlist-item {
+    width: 100%;
+    min-width: 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .watchlist-add-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .watchlist-add-form .button {
     width: 100%;
   }
 
@@ -171,6 +296,19 @@
   .scanner-tabs {
     flex-wrap: nowrap;
     overflow-x: auto;
+  }
+
+  .mode-tabs {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .mode-tab {
+    min-width: 0;
+    flex: 1 1 30%;
+    justify-content: center;
+    padding: 0 6px;
+    white-space: normal;
   }
 
   .scanner-tab {
@@ -272,7 +410,6 @@
     opacity: 0.7;
   }
 
-  .icon-button:active:not(:disabled),
   .button:active:not(:disabled),
   .symbol-chip:active:not(:disabled),
   .scanner-tab:active:not(:disabled),

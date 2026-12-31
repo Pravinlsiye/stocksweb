@@ -11,7 +11,25 @@ export default function JobReports(props) {
   return (
     <Show
       when={!props.error}
-      fallback={<div class="error-box">Analysis failed: {props.error}</div>}
+      fallback={
+        <div class="error-box" role="alert">
+          <strong>Analysis failed:</strong> {props.error}
+          <Show when={(props.results || []).some((result) => result.exit_code !== 0 && result.log)}>
+            <ul class="job-error-list">
+              <For each={(props.results || []).filter((result) => result.exit_code !== 0 && result.log)}>
+                {(result) => (
+                  <li>
+                    <details>
+                      <summary>{result.script} output</summary>
+                      <pre>{result.log}</pre>
+                    </details>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Show>
+        </div>
+      }
     >
       <For each={props.results || []}>
         {(result) => {

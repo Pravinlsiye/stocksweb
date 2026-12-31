@@ -1,3 +1,4 @@
+import { createLivePolling } from "./livePolling.js";
 import { createMemo, createSignal } from "solid-js";
 import { apiRequest } from "../api/stocksClient.js";
 import { isUrgentMonitorAction, monitorActionTone, num } from "../utils/format.js";
@@ -45,57 +46,25 @@ export function createMonitorSlice(deps) {
     key,
     symbols,
     symbol,
-    analysisType,
-    setAnalysisType,
     rememberSymbol,
-    setIsRunning,
-    setRunStatus,
-    setRunStatusTone,
     setRunHint,
     setRunHintTone,
-    setJobError,
   } = deps;
 
   const [monitorData, setMonitorData] = createSignal(null);
-  const [monitorIntervalSec, setMonitorIntervalSecSignal] = createSignal(DEFAULT_MONITOR_INTERVAL_SEC);
-  const [monitorPausedReason, setMonitorPausedReason] = createSignal("");
   const [monitorEvents, setMonitorEvents] = createSignal([]);
-  const [monitorRefreshError, setMonitorRefreshError] = createSignal("");
-  const [lastMonitorSuccessAt, setLastMonitorSuccessAt] = createSignal("");
   const [urgentMonitorAlert, setUrgentMonitorAlert] = createSignal(null);
   const [monitorSoundEnabled, setMonitorSoundEnabledSignal] = createSignal(
     readStoredValue(MONITOR_SOUND_STORAGE) === "1",
   );
   const [trackedPositions, setTrackedPositions] = createSignal(readJsonObject(TRACKED_POSITIONS_STORAGE));
 
-  let monitorTimerId = null;
-  let monitorLoopActive = false;
-  let monitorAbortController = null;
-  let monitorRequestSeq = 0;
   const approvedUnlistedSymbols = new Set();
 
   const activeTrackedPosition = createMemo(() => {
     const current = (monitorData()?.symbol || symbol()).trim().toUpperCase();
     return current ? trackedPositions()[current] || null : null;
   });
-
-  function clearMonitorTimer() {
-    if (monitorTimerId !== null) {
-      globalThis.clearTimeout(monitorTimerId);
-      monitorTimerId = null;
-    }
-  }
-
-  function abortMonitorRequest() {
-    if (monitorAbortController) {
-      try {
-        monitorAbortController.abort();
-      } catch {
-        // Ignore abort errors on already-settled controllers.
-      }
-      monitorAbortController = null;
-    }
-  }
 
   function resetDocumentTitle() {
     if (typeof document !== "undefined") {
@@ -115,12 +84,7 @@ export function createMonitorSlice(deps) {
   }
 
   function stopMonitorLoop() {
-    monitorLoopActive = false;
-    monitorRequestSeq += 1;
-    abortMonitorRequest();
-    clearMonitorTimer();
-    setMonitorPausedReason("");
-    setMonitorRefreshError("");
+    poll.leave();
     setUrgentMonitorAlert(null);
     resetDocumentTitle();
   }
@@ -235,28 +199,22 @@ export function createMonitorSlice(deps) {
     }
   }
 
-  function scheduleNextMonitorTick() {
-    clearMonitorTimer();
-    if (!monitorLoopActive || analysisType() !== "monitor") return;
-    const sec = monitorIntervalSec();
-    if (sec <= 0) {
-      setMonitorPausedReason("manual");
-      return;
-    }
-    if (typeof document !== "undefined" && document.hidden) {
-      setMonitorPausedReason("tab-hidden");
-      return;
-    }
-    const latest = monitorData();
-    if (latest && !latest.market_open && !monitorRefreshError()) {
-      setMonitorPausedReason("market-closed");
-      return;
-    }
-    setMonitorPausedReason("");
-    monitorTimerId = globalThis.setTimeout(() => {
-      void fetchMonitorSnapshot();
-    }, sec * 1000);
-  }
+  const poll = createLivePolling({
+    seconds: DEFAULT_MONITOR_INTERVAL_SEC,
+    request: (signal, payload) => apiRequest(key().trim(), "/monitor", {
+      method: "POST", signal, body: JSON.stringify(payload),
+    }),
+    onReport(report) {
+      const prev = monitorData();
+      setMonitorData(report);
+      recordMonitorTransitions(prev, report);
+    },
+    onError() {
+      if (typeof document !== "undefined" && monitorData()) {
+        document.title = `[STALE FEED] ${monitorData().symbol} - ${DEFAULT_DOCUMENT_TITLE}`;
+      }
+    },
+  });
 
   async function fetchMonitorSnapshot(options = {}) {
     const { overrideSymbol, overridePosition, allowUnlisted = false } = options;
@@ -272,19 +230,9 @@ export function createMonitorSlice(deps) {
       return false;
     }
 
-    clearMonitorTimer();
-    abortMonitorRequest();
-    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-    monitorAbortController = controller;
-    const reqSeq = ++monitorRequestSeq;
-
+    if (monitorData() && monitorData().symbol !== normalized) resetMonitorData();
     rememberSymbol(normalized);
     setRunHint("");
-    setJobError("");
-    setIsRunning(true);
-    setRunStatus(monitorData()?.symbol === normalized ? "updating" : "monitoring");
-    setRunStatusTone("run");
-
     const pos =
       overridePosition !== undefined
         ? overridePosition
@@ -307,79 +255,7 @@ export function createMonitorSlice(deps) {
       payload.allow_unlisted = true;
     }
 
-    const startedAt = Date.now();
-    try {
-      const report = await apiRequest(key().trim(), "/monitor", {
-        method: "POST",
-        signal: controller?.signal,
-        body: JSON.stringify(payload),
-      });
-      if (
-        reqSeq !== monitorRequestSeq
-        || analysisType() !== "monitor"
-        || symbol().trim().toUpperCase() !== normalized
-      ) {
-        return false;
-      }
-      const prev = monitorData();
-      setMonitorData(report);
-      setMonitorRefreshError("");
-      setLastMonitorSuccessAt(
-        new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }),
-      );
-      recordMonitorTransitions(prev, report);
-      const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(1);
-      setRunStatus(report.market_open ? `Live (${elapsedSec}s)` : `Snapshot (${elapsedSec}s)`);
-      setRunStatusTone("up");
-      monitorLoopActive = true;
-      scheduleNextMonitorTick();
-      return true;
-    } catch (error) {
-      if (error?.name === "AbortError" || reqSeq !== monitorRequestSeq) {
-        return false;
-      }
-      const msg = error?.message || "Network error";
-      setMonitorRefreshError(msg);
-      setRunStatus("stale");
-      setRunStatusTone("down");
-      setRunHint(`Live refresh failed: ${msg}`);
-      setRunHintTone("bad");
-      if (typeof document !== "undefined" && monitorData()) {
-        document.title = `[STALE FEED] ${normalized} - ${DEFAULT_DOCUMENT_TITLE}`;
-      }
-      if (monitorLoopActive && analysisType() === "monitor") {
-        scheduleNextMonitorTick();
-      }
-      return false;
-    } finally {
-      if (reqSeq === monitorRequestSeq) {
-        monitorAbortController = null;
-        setIsRunning(false);
-      }
-    }
-  }
-
-  function startMonitorLoop(options = {}) {
-    monitorLoopActive = true;
-    return fetchMonitorSnapshot(options);
-  }
-
-  function setMonitorIntervalSec(nextSec) {
-    const clean = Number.isFinite(nextSec) && nextSec >= 0 ? nextSec : DEFAULT_MONITOR_INTERVAL_SEC;
-    setMonitorIntervalSecSignal(clean);
-    if (monitorLoopActive && analysisType() === "monitor") {
-      if (clean > 0 && monitorPausedReason() === "manual") {
-        void fetchMonitorSnapshot();
-      } else {
-        scheduleNextMonitorTick();
-      }
-    }
-  }
-
-  function refreshMonitorNow() {
-    if (analysisType() !== "monitor") setAnalysisType("monitor");
-    monitorLoopActive = true;
-    return fetchMonitorSnapshot();
+    return poll.refresh(payload);
   }
 
   async function trackPosition(side, entryPrice, quantity = 100, initialSl = null) {
@@ -387,16 +263,18 @@ export function createMonitorSlice(deps) {
     if (!sym) return false;
     const cleanSide = side === "SHORT" ? "SHORT" : "LONG";
     const radar = monitorData()?.symbol === sym ? monitorData()?.entry_radar : null;
-    const resolvedSl =
-      Number.isFinite(Number(initialSl)) && Number(initialSl) > 0
-        ? Number(initialSl)
-        : (radar && radar.side === cleanSide && Number.isFinite(Number(radar.stop_loss)) ? Number(radar.stop_loss) : null);
+    const existing = trackedPositions()[sym];
+    const updating = existing?.side === cleanSide;
+    const advisor = monitorData()?.position_advisor;
+    const original = updating ? existing.initial_sl ?? advisor?.initial_sl : null;
+    const candidate = initialSl ?? original ?? (radar?.side === cleanSide ? radar.stop_loss : null);
+    const validStop = candidate > 0 && (cleanSide === "LONG" ? candidate < entryPrice : candidate > entryPrice);
     const record = {
       side: cleanSide,
       entry_price: Number(entryPrice),
       quantity: Math.max(1, Math.round(Number(quantity) || 100)),
-      tracked_at: new Date().toISOString(),
-      initial_sl: resolvedSl,
+      tracked_at: updating ? existing.tracked_at : new Date().toISOString(),
+      initial_sl: validStop ? candidate : null,
     };
     const nextMap = { ...trackedPositions(), [sym]: record };
     setTrackedPositions(nextMap);
@@ -416,51 +294,34 @@ export function createMonitorSlice(deps) {
 
   function resetMonitorData() {
     stopMonitorLoop();
-    setLastMonitorSuccessAt("");
+    poll.reset();
     setMonitorData(null);
     setMonitorEvents([]);
   }
 
-  function handleVisibilityChange() {
-    if (typeof document === "undefined") return;
-    if (document.hidden) {
-      if (monitorTimerId !== null) {
-        clearMonitorTimer();
-        setMonitorPausedReason("tab-hidden");
-      }
-    } else if (monitorLoopActive && analysisType() === "monitor" && monitorIntervalSec() > 0) {
-      setMonitorPausedReason("");
-      void fetchMonitorSnapshot();
-    }
-  }
-
-  if (typeof document !== "undefined") {
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-  }
-
   function dispose() {
-    stopMonitorLoop();
-    if (typeof document !== "undefined") {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    }
+    poll.dispose();
+    resetDocumentTitle();
   }
 
   return {
     monitorData,
-    monitorIntervalSec,
-    setMonitorIntervalSec,
-    monitorPausedReason,
+    monitorIntervalSec: poll.interval,
+    setMonitorIntervalSec: poll.setInterval,
+    monitorPausedReason: poll.paused,
     monitorEvents,
-    monitorRefreshError,
-    lastMonitorSuccessAt,
+    monitorRefreshError: poll.error,
+    lastMonitorSuccessAt: poll.lastSuccess,
+    running: poll.running,
+    resume: poll.resume,
     urgentMonitorAlert,
     monitorSoundEnabled,
     setMonitorSoundEnabled,
     activeTrackedPosition,
     trackPosition,
     clearTrackedPosition,
-    startMonitorLoop,
-    refreshMonitorNow,
+    startMonitorLoop: fetchMonitorSnapshot,
+    refreshMonitorNow: fetchMonitorSnapshot,
     stopMonitorLoop,
     resetMonitorData,
     dispose,

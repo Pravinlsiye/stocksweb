@@ -15,9 +15,18 @@ export async function connectWorkspace(page) {
 }
 
 export async function runMode(page, mode, buttonName, symbol = "RELIANCE") {
-  await page.getByLabel("Mode", { exact: true }).selectOption(mode);
-  const field = page.getByRole("combobox", { name: "Symbol" });
-  if (symbol && await field.count()) {
+  const modeLabel = {
+    scanner: "Market movers",
+    intraday: "Intraday",
+    monitor: "Live monitor",
+    predict: "Next session",
+    nextbar: "Next bar",
+  }[mode];
+  await page.getByRole("tab", { name: modeLabel, exact: true }).click();
+  const field = mode === "scanner"
+    ? page.getByLabel("Where to scan", { exact: true })
+    : page.getByLabel("Symbol", { exact: true });
+  if (symbol && mode !== "scanner" && await field.count()) {
     await field.fill(symbol);
   }
   await page.getByRole("button", { name: buttonName }).click();

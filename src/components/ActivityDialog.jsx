@@ -1,7 +1,8 @@
 import { For, Show } from "solid-js";
 import { formatDuration, formatJobTime } from "../utils/format";
 
-function statusLabel(status) {
+function statusLabel({ status, error }) {
+  if (error === "cancelled by user") return "Cancelled";
   if (status === "queued") return "Queued";
   if (status === "running") return "Running";
   if (status === "succeeded") return "Succeeded";
@@ -19,7 +20,7 @@ export default function ActivityDialog(props) {
 
   return (
     <dialog
-      class="activity-dialog"
+      class="activity-dialog" aria-labelledby="activity-title"
       onClick={(event) => {
         if (event.target === dialog) dialog.close();
       }}
@@ -30,7 +31,7 @@ export default function ActivityDialog(props) {
     >
       <section class="activity-sheet">
         <div class="activity-header">
-          <h2>Recent jobs & queue</h2>
+          <h2 id="activity-title">Recent jobs & queue</h2>
           <div class="activity-actions">
             <button
               class="button secondary-button jobs-refresh"
@@ -45,7 +46,7 @@ export default function ActivityDialog(props) {
               aria-label="Close queue"
               onClick={() => dialog.close()}
             >
-              x
+              Close
             </button>
           </div>
         </div>
@@ -59,12 +60,13 @@ export default function ActivityDialog(props) {
                 <div class={`job-row-wrap ${job.status}`}>
                   <button
                     class="job-row"
+                    disabled={job.error === "cancelled by user"}
                     type="button"
                     onClick={() => openJob(job.id)}
                   >
                     <span class="job-status">
                       <span class={`job-status-dot ${job.status}`} aria-hidden="true" />
-                      {statusLabel(job.status)}
+                      {statusLabel(job)}
                     </span>
                     <span class="job-main">
                       <strong>{job.symbol}</strong>

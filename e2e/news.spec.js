@@ -81,7 +81,7 @@ test("Given news was hidden, When the page reloads, Then it stays collapsed", as
 test("Given RELIANCE headlines, When analysis switches to TCS, Then the old headlines are gone", async ({ page }) => {
   await openIntradayNews(page);
   await expect(newsColumn(page).getByRole("link", { name: "RELIANCE plant walkthrough" })).toBeVisible();
-  await page.getByLabel(/Symbol/).fill("TCS");
+  await page.getByLabel("Symbol", { exact: true }).fill("TCS");
   await page.getByRole("button", { name: "Run analysis" }).click();
   await expect(newsColumn(page).getByRole("link", { name: "TCS plant walkthrough" })).toBeVisible();
   await expect(newsColumn(page).getByRole("link", { name: "RELIANCE plant walkthrough" })).toHaveCount(0);

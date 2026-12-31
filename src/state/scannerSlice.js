@@ -1,3 +1,4 @@
+import { createLivePolling } from "./livePolling.js";
 import { createSignal } from "solid-js";
 import { apiFiltersToUi, uiFiltersToApi } from "../api/scannerFilterApi.js";
 import { apiRequest } from "../api/stocksClient.js";
@@ -49,60 +50,34 @@ export function createScannerSlice(deps) {
   const {
     key,
     analysisType,
-    setAnalysisType,
-    setIsRunning,
-    setRunStatus,
-    setRunStatusTone,
     setRunHint,
     setRunHintTone,
-    setJobError,
   } = deps;
 
   const [scannerData, setScannerData] = createSignal(null);
   const [scannerFilters, setScannerFiltersSignal] = createSignal(normalizeInitialFilters());
-  const [scannerIntervalSec, setScannerIntervalSecSignal] = createSignal(DEFAULT_SCANNER_INTERVAL_SEC);
-  const [scannerPausedReason, setScannerPausedReason] = createSignal("");
-  const [scannerRefreshError, setScannerRefreshError] = createSignal("");
-  const [lastScannerSuccessAt, setLastScannerSuccessAt] = createSignal("");
+  const [sortState, setSortState] = createSignal({ field: "default", dir: "desc" });
+  const [currentPage, setCurrentPage] = createSignal(1);
   const [scannerViews, setScannerViews] = createSignal([]);
   const [scannerActiveViewId, setScannerActiveViewId] = createSignal("");
   const [scannerDefaultFilters, setScannerDefaultFilters] = createSignal({ ...DEFAULT_FILTERS });
   const [scannerPreferencesHint, setScannerPreferencesHint] = createSignal("");
   const [scannerPreferencesSupported, setScannerPreferencesSupported] = createSignal(null);
 
-  let scannerTimerId = null;
   let persistLastTimerId = null;
-  let scannerLoopActive = false;
-  let scannerAbortController = null;
-  let scannerRequestSeq = 0;
-
-  function clearScannerTimer() {
-    if (scannerTimerId !== null) {
-      globalThis.clearTimeout(scannerTimerId);
-      scannerTimerId = null;
-    }
-  }
-
-  function abortScannerRequest() {
-    if (scannerAbortController) {
-      scannerAbortController.abort();
-      scannerAbortController = null;
-    }
-  }
-
-  function stopScannerLoop() {
-    scannerLoopActive = false;
-    scannerRequestSeq += 1;
-    clearScannerTimer();
-    abortScannerRequest();
-    setScannerPausedReason("");
-  }
+  const poll = createLivePolling({
+    seconds: DEFAULT_SCANNER_INTERVAL_SEC,
+    request: (signal, filters) => apiRequest(key().trim(), "/scanner", {
+      method: "POST", signal, body: JSON.stringify(filters),
+    }),
+    onReport: setScannerData,
+  });
 
   function resetScannerData() {
-    stopScannerLoop();
+    poll.reset();
     setScannerData(null);
-    setScannerRefreshError("");
-    setLastScannerSuccessAt("");
+    setCurrentPage(1);
+    if (persistLastTimerId !== null) globalThis.clearTimeout(persistLastTimerId);
   }
 
   function schedulePersistLastToServer(activeViewIdOverride) {
@@ -125,7 +100,7 @@ export function createScannerSlice(deps) {
         method: "PUT",
         body: JSON.stringify({
           filters: uiFiltersToApi(scannerFilters()),
-          active_view_id: viewId,
+          active_view_id: viewId || "",
         }),
       });
       return true;
@@ -305,29 +280,6 @@ export function createScannerSlice(deps) {
     }
   }
 
-  function scheduleNextScannerTick() {
-    clearScannerTimer();
-    if (!scannerLoopActive || analysisType() !== "scanner") return;
-    const sec = scannerIntervalSec();
-    if (sec <= 0) {
-      setScannerPausedReason("manual");
-      return;
-    }
-    if (typeof document !== "undefined" && document.hidden) {
-      setScannerPausedReason("tab-hidden");
-      return;
-    }
-    const latest = scannerData();
-    if (latest && !latest.market_open && !scannerRefreshError()) {
-      setScannerPausedReason("market-closed");
-      return;
-    }
-    setScannerPausedReason("");
-    scannerTimerId = globalThis.setTimeout(() => {
-      void fetchScannerSnapshot();
-    }, sec * 1000);
-  }
-
   async function fetchScannerSnapshot() {
     const activeKey = key().trim();
     if (!activeKey) {
@@ -335,12 +287,6 @@ export function createScannerSlice(deps) {
       setRunHintTone("bad");
       return false;
     }
-
-    clearScannerTimer();
-    abortScannerRequest();
-    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-    scannerAbortController = controller;
-    const reqSeq = ++scannerRequestSeq;
 
     const f = scannerFilters();
     const minPrice = parseOptionalNonNeg(f.minPrice) ?? 0;
@@ -352,121 +298,31 @@ export function createScannerSlice(deps) {
     }
 
     setRunHint("");
-    setJobError("");
-    setIsRunning(true);
-    setRunStatus(scannerData() ? "scanning" : "loading movers");
-    setRunStatusTone("run");
-
-    const startedAt = Date.now();
-    try {
-      const report = await apiRequest(activeKey, "/scanner", {
-        method: "POST",
-        signal: controller?.signal,
-        body: JSON.stringify({
-          category: f.category,
-          universe: f.universe,
-          min_price: minPrice,
-          max_price: maxPrice,
-          min_chg_pct: parseOptionalPositive(f.minChgPct),
-          max_chg_pct: parseOptionalPositive(f.maxChgPct),
-          min_1m_rs: parseOptionalNonNeg(f.min1mRs) ?? 0,
-          lookback_min: f.lookbackMin ?? 1,
-          bar_min: f.barMin ?? 1,
-          measure: f.measure ?? "net",
-          direction: f.direction ?? "both",
-          only_actionable: Boolean(f.onlyActionable),
-          limit: f.limit || 60,
-          page_size: f.pageSize || 10,
-        }),
-      });
-      if (reqSeq !== scannerRequestSeq || analysisType() !== "scanner") {
-        return false;
-      }
-      setScannerData(report);
-      setScannerRefreshError("");
-      setLastScannerSuccessAt(
-        new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }),
-      );
-      const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(1);
-      setRunStatus(report.market_open ? `Live scan (${elapsedSec}s)` : `Session movers (${elapsedSec}s)`);
-      setRunStatusTone("up");
-      scannerLoopActive = true;
-      scheduleNextScannerTick();
-      return true;
-    } catch (error) {
-      if (error?.name === "AbortError" || reqSeq !== scannerRequestSeq) {
-        return false;
-      }
-      const msg = error?.message || "Network error";
-      setScannerRefreshError(msg);
-      setRunStatus("scan error");
-      setRunStatusTone("down");
-      setRunHint(`Market scan failed: ${msg}`);
-      setRunHintTone("bad");
-      if (scannerLoopActive && analysisType() === "scanner") {
-        scheduleNextScannerTick();
-      }
-      return false;
-    } finally {
-      if (reqSeq === scannerRequestSeq) {
-        scannerAbortController = null;
-        setIsRunning(false);
-      }
-    }
-  }
-
-  function startScannerLoop() {
-    scannerLoopActive = true;
-    return fetchScannerSnapshot();
-  }
-
-  function refreshScannerNow() {
-    if (analysisType() !== "scanner") setAnalysisType("scanner");
-    scannerLoopActive = true;
-    return fetchScannerSnapshot();
-  }
-
-  function setScannerIntervalSec(nextSec) {
-    const clean = Number.isFinite(nextSec) && nextSec >= 0 ? nextSec : DEFAULT_SCANNER_INTERVAL_SEC;
-    setScannerIntervalSecSignal(clean);
-    if (scannerLoopActive && analysisType() === "scanner") {
-      if (clean > 0 && scannerPausedReason() === "manual") {
-        void fetchScannerSnapshot();
-      } else {
-        scheduleNextScannerTick();
-      }
-    }
-  }
-
-  function handleVisibilityChange() {
-    if (typeof document === "undefined") return;
-    if (document.hidden) {
-      if (scannerTimerId !== null) {
-        clearScannerTimer();
-        setScannerPausedReason("tab-hidden");
-      }
-    } else if (scannerLoopActive && analysisType() === "scanner" && scannerIntervalSec() > 0) {
-      setScannerPausedReason("");
-      void fetchScannerSnapshot();
-    }
-  }
-
-  if (typeof document !== "undefined") {
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return poll.refresh({
+      category: f.category,
+      universe: f.universe,
+      min_price: minPrice,
+      max_price: maxPrice,
+      min_chg_pct: parseOptionalPositive(f.minChgPct),
+      max_chg_pct: parseOptionalPositive(f.maxChgPct),
+      min_1m_rs: parseOptionalNonNeg(f.min1mRs) ?? 0,
+      lookback_min: f.lookbackMin ?? 1,
+      bar_min: f.barMin ?? 1,
+      measure: f.measure ?? "net",
+      direction: f.direction ?? "both",
+      only_actionable: Boolean(f.onlyActionable),
+      limit: f.limit || 60,
+      page_size: f.pageSize || 10,
+    });
   }
 
   function disposeScanner() {
-    stopScannerLoop();
-    if (persistLastTimerId !== null) {
-      globalThis.clearTimeout(persistLastTimerId);
-      persistLastTimerId = null;
-    }
-    if (typeof document !== "undefined") {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    }
+    resetScannerData();
+    poll.dispose();
   }
 
   return {
+    sortState, setSortState, currentPage, setCurrentPage,
     scannerData,
     scannerFilters,
     scannerViews,
@@ -483,14 +339,16 @@ export function createScannerSlice(deps) {
     deleteScannerView,
     applyScannerView,
     saveCurrentFiltersAsDefaults,
-    scannerIntervalSec,
-    setScannerIntervalSec,
-    scannerPausedReason,
-    scannerRefreshError,
-    lastScannerSuccessAt,
-    startScannerLoop,
-    refreshScannerNow,
-    stopScannerLoop,
+    scannerIntervalSec: poll.interval,
+    setScannerIntervalSec: poll.setInterval,
+    scannerPausedReason: poll.paused,
+    scannerRefreshError: poll.error,
+    lastScannerSuccessAt: poll.lastSuccess,
+    running: poll.running,
+    resume: poll.resume,
+    startScannerLoop: fetchScannerSnapshot,
+    refreshScannerNow: fetchScannerSnapshot,
+    stopScannerLoop: poll.leave,
     resetScannerData,
     disposeScanner,
   };

@@ -15,7 +15,7 @@ npm run dev
 ```
 
 Open `http://localhost:8080`, then open Settings and enter the API key.
-The API endpoint is fixed to `https://api.y2ksaas.com`.
+The API endpoint defaults to `https://api.y2ksaas.com` and can be changed in Settings.
 The Stocks API key and optional Gemini API key are stored in browser local
 storage so they can be reused on the next visit.
 
@@ -37,6 +37,17 @@ available from Google.
 - `src/components/JobReports.jsx`: stock report rendering
 - `src/api/stocksClient.js`: Stocks API request handling
 - `src/api/geminiClient.js`: Gemini REST client
+
+## Product and UI guidance
+
+- `PRODUCT.md` records the app's audience, purpose, and design principles.
+- `DESIGN.md` documents the current workspace layout, typography, palette, and interaction rules.
+- `.cursor/skills/singularity-ui/SKILL.md` contains the user-provided UI guidance as text only. Its external references, assets, scripts, and plugin hooks are not bundled.
+
+## Checks
+
+- `npm test`: unit and state tests
+- `npm run test:e2e`: Playwright end-to-end tests
 
 GitHub Pages is HTTPS-only. The API URL must also use HTTPS; browser mixed
 content requests from HTTP APIs are blocked.

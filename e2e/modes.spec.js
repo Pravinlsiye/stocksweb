@@ -17,18 +17,24 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("Given intraday mode, When the form is shown, Then the symbol field is visible", async ({ page }) => {
-  await expect(page.getByLabel(/Symbol/)).toBeVisible();
+  await expect(page.getByLabel("Symbol", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Where to scan")).toHaveCount(0);
 });
 
+test("Given no report, When a recent symbol is chosen, Then analysis runs in one action", async ({ page }) => {
+  await page.getByRole("button", { name: "Analyze RELIANCE" }).click();
+
+  await expect(page.getByText("Intraday call: RELIANCE", { exact: true })).toBeVisible();
+});
+
 test("Given Market movers, When the mode changes, Then Where to scan replaces the symbol field", async ({ page }) => {
-  await page.getByLabel("Mode", { exact: true }).selectOption("scanner");
+  await page.getByRole("tab", { name: "Market movers", exact: true }).click();
   await expect(page.getByLabel("Where to scan")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Scan movers" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Scan now" })).toBeVisible();
 });
 
 test("Given Market movers, When the scanner is idle, Then the news column stays hidden", async ({ page }) => {
-  await page.getByLabel("Mode", { exact: true }).selectOption("scanner");
+  await page.getByRole("tab", { name: "Market movers", exact: true }).click();
   await expect(page.getByRole("heading", { name: "NSE market movers & intraday calls" })).toBeVisible();
   await expect(newsColumn(page)).toHaveCount(0);
 });
@@ -91,8 +97,8 @@ test("Given live monitor, When it starts, Then news follows the monitored symbol
   await expect(newsColumn(page).getByRole("link", { name: "TCS plant walkthrough" })).toBeVisible();
 });
 
-test("Given quick symbols, When TCS is picked, Then that chip is pressed", async ({ page }) => {
-  await page.getByRole("button", { name: "TCS", exact: true }).click();
-  await expect(page.getByRole("button", { name: "TCS", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByLabel(/Symbol/)).toHaveValue("TCS");
+test("Given the watchlist, When TCS is picked, Then its symbol becomes active", async ({ page }) => {
+  await page.getByRole("button", { name: /^TCS/ }).click();
+  await expect(page.getByRole("button", { name: /^TCS/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Symbol", { exact: true })).toHaveValue("TCS");
 });
