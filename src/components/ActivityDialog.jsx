@@ -51,9 +51,12 @@ export default function ActivityDialog(props) {
           </div>
         </div>
         <div class="jobs-list">
+          <Show when={state.jobsError()}>
+            <p class="error-box" role="alert">{state.jobsError()}</p>
+          </Show>
           <Show
             when={state.jobs().length}
-            fallback={<div class="jobs-empty">No recent jobs recorded yet.</div>}
+            fallback={<Show when={!state.jobsError()}><div class="jobs-empty">No recent jobs recorded yet.</div></Show>}
           >
             <For each={state.jobs()}>
               {(job) => (

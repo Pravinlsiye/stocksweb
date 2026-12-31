@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
   await connectWorkspace(page);
 });
 
-test("Given a queued job, When Cancel is clicked, Then it leaves the queue", async ({ page, api }) => {
+test("Given a queued job, When cancelled, Then Activity shows Cancelled until cleared", async ({ page, api }) => {
   api.jobs = [{
     id: "job-queued",
     status: "queued",
@@ -16,11 +16,17 @@ test("Given a queued job, When Cancel is clicked, Then it leaves the queue", asy
     duration_seconds: null,
     results: [],
   }];
-  await page.getByRole("button", { name: "Queue" }).click();
+  await page.getByRole("button", { name: "Activity" }).click();
   await expect(page.getByRole("button", { name: "Queued TCS intraday" })).toBeVisible();
 
   await page.getByRole("button", { name: "Cancel queued job" }).click();
 
+  const cancelled = page.getByRole("button", { name: "Cancelled TCS intraday" });
+  await expect(cancelled).toBeDisabled();
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(cancelled).toBeVisible();
+  await expect(page.getByRole("button", { name: /Failed TCS|Queued TCS/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Remove job" }).click();
   await expect(page.getByText("No recent jobs recorded yet.")).toBeVisible();
 });
 
@@ -36,7 +42,7 @@ test("Given a running job, When the queue is shown, Then removal is unavailable"
     progress: { completed: 2, total: 5, percent: 40 },
     results: [],
   }];
-  await page.getByRole("button", { name: "Queue" }).click();
+  await page.getByRole("button", { name: "Activity" }).click();
   const dialog = page.getByRole("dialog");
 
   await expect(dialog.getByRole("button", { name: "Running RELIANCE intraday" })).toContainText("2/5");
@@ -62,10 +68,20 @@ test("Given a failed job, When it is reopened, Then its script error is visible"
       log: "Yahoo returned no bars",
     }],
   }];
-  await page.getByRole("button", { name: "Queue" }).click();
+  await page.getByRole("button", { name: "Activity" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Failed RELIANCE intraday" }).click();
 
   await expect(page.getByText("Analysis failed: script failed: intraday_call.py")).toBeVisible();
   await page.getByText("intraday_call.py output", { exact: true }).click();
   await expect(page.getByText("Yahoo returned no bars")).toBeVisible();
+});
+
+test("Activity displays a failed refresh in the open dialog and can recover", async ({ page, api }) => {
+  api.jobsStatus = 503;
+  await page.getByRole("button", { name: "Activity" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("alert")).toContainText("Jobs unavailable.");
+  api.jobsStatus = 200;
+  await dialog.getByRole("button", { name: "Refresh" }).click();
+  await expect(dialog.getByText("No recent jobs recorded yet.")).toBeVisible();
 });

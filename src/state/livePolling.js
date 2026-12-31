@@ -6,64 +6,68 @@ const hidden = () => typeof document !== "undefined" && document.hidden;
 const pauses = [
   { guard: hidden, target: "hidden" },
   { guard: ({ context }) => context.seconds === 0, target: "manual" },
-  { guard: ({ context }) => context.closed, target: "closed" },
+  { guard: ({ context }) => context.report?.market_open === false, target: "closed" },
 ];
+const pauseReasons = { manual: "manual", hidden: "tab-hidden", closed: "market-closed" };
+const empty = { params: undefined, report: null, error: "", lastSuccess: "" };
 
 export function createLivePolling({ seconds, request, onReport, onError, clock }) {
   const machine = createMachine({
     initial: "idle",
-    context: { seconds, closed: false, params: null, error: "", lastSuccess: "" },
+    context: { seconds, ...empty },
     on: {
       LEAVE: ".idle",
-      RESET: {
-        target: ".idle",
-        actions: assign({ closed: false, params: null, error: "", lastSuccess: "" }),
-      },
+      RESET: { target: ".idle", actions: assign(empty) },
       REFRESH: {
-        target: ".loading",
-        reenter: true,
+        target: ".refresh",
         actions: assign({ params: ({ event }) => event.params }),
       },
-      RESUME: ".resume",
       INTERVAL: { target: ".schedule", actions: changeInterval },
       VISIBILITY: { guard: hidden, target: ".hidden" },
     },
     states: {
       idle: {
         on: {
+          RESUME: { guard: ({ context }) => context.params !== undefined, target: "resume" },
           INTERVAL: { actions: changeInterval },
           VISIBILITY: {},
         },
       },
+      // An explicit refresh can check a closed market or a manually paused feed.
+      refresh: { always: [{ guard: hidden, target: "hidden" }, { target: "loading" }] },
       loading: {
         on: { INTERVAL: { actions: changeInterval } },
         invoke: {
           id: "request",
-          src: fromPromise(({ signal, input }) => request(signal, input)),
+          src: fromPromise(async ({ signal, input }) => {
+            const report = await request(signal, input);
+            if (typeof report?.market_open !== "boolean") {
+              throw new Error("The API returned an invalid market snapshot.");
+            }
+            return report;
+          }),
           input: ({ context }) => context.params,
           onDone: {
             target: "schedule",
             actions: [
+              ({ context, event }) => onReport?.(event.output, context.report),
               assign({
-                closed: ({ event }) => event.output.market_open === false,
+                report: ({ event }) => event.output,
                 error: "",
                 lastSuccess: () => new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour12: false }),
               }),
-              ({ event }) => onReport(event.output),
             ],
           },
           onError: {
             target: "schedule",
             actions: [
-              assign({ error: ({ event }) => event.error?.message || "Network error", closed: false }),
-              ({ event }) => onError?.(event.error),
+              assign({ error: ({ event }) => event.error?.message || "Network error" }),
+              ({ context, event }) => onError?.(event.error, context.report),
             ],
           },
         },
       },
-      schedule: {
-        always: [...pauses, { target: "waiting" }],
-      },
+      schedule: { always: [...pauses, { target: "waiting" }] },
       waiting: { after: { cadence: "loading" } },
       manual: { on: { INTERVAL: { target: "resume", actions: changeInterval } } },
       hidden: { on: { VISIBILITY: "resume" } },
@@ -74,21 +78,25 @@ export function createLivePolling({ seconds, request, onReport, onError, clock }
 
   const actor = createActor(machine, clock ? { clock } : {});
   const [snapshot, setSnapshot] = createSignal(actor.getSnapshot());
-  actor.subscribe(setSnapshot);
+  const subscription = actor.subscribe(setSnapshot);
   actor.start();
   const visibility = () => actor.send({ type: "VISIBILITY" });
-  globalThis.document?.addEventListener("visibilitychange", visibility);
+  const doc = globalThis.document;
+  doc?.addEventListener("visibilitychange", visibility);
 
   async function refresh(params = null) {
+    if (actor.getSnapshot().status !== "active") return false;
     actor.send({ type: "REFRESH", params });
     const current = actor.getSnapshot().children.request;
     if (!current) return false;
-    const next = await waitFor(actor, (state) => state.children.request !== current);
-    return !next.matches("idle") && !next.matches("loading") && !next.context.error;
+    await waitFor(actor, (state) => state.children.request !== current);
+    return current.getSnapshot().status === "done";
   }
 
   return {
     refresh,
+    params: () => snapshot().context.params,
+    report: () => snapshot().context.report,
     resume: () => actor.send({ type: "RESUME" }),
     leave: () => actor.send({ type: "LEAVE" }),
     reset: () => actor.send({ type: "RESET" }),
@@ -97,12 +105,13 @@ export function createLivePolling({ seconds, request, onReport, onError, clock }
       type: "INTERVAL", seconds: Number.isFinite(value) && value >= 0 ? value : seconds,
     }),
     running: () => snapshot().matches("loading"),
-    paused: () => ({ manual: "manual", hidden: "tab-hidden", closed: "market-closed" })[snapshot().value] || "",
+    paused: () => pauseReasons[snapshot().value] || "",
     error: () => snapshot().context.error,
     lastSuccess: () => snapshot().context.lastSuccess,
     dispose() {
-      globalThis.document?.removeEventListener("visibilitychange", visibility);
+      doc?.removeEventListener("visibilitychange", visibility);
       actor.send({ type: "LEAVE" });
+      subscription.unsubscribe();
       actor.stop();
     },
   };

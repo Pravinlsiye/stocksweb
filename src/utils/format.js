@@ -96,9 +96,11 @@ export function formatJobTime(job) {
 export function formatBarTimestamp(value) {
   if (!value) return "No local CSV bar";
   const normalized = String(value).replace(" ", "T");
-  const date = new Date(normalized);
+  // NSE bar times without a zone are local exchange times, not browser times.
+  const date = new Date(/T\d\d:\d\d(:\d\d(\.\d+)?)?$/.test(normalized) ? `${normalized}+05:30` : normalized);
   if (Number.isNaN(date.getTime())) return String(value);
   return date.toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
     day: "2-digit",
     month: "short",
     hour: "2-digit",

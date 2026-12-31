@@ -8,6 +8,17 @@ export default function AnalysisPanel(props) {
   const isMonitor = () => state.analysisType() === "monitor";
   const selected = () => draft().trim().toUpperCase();
   const meta = () => state.stockCatalog()[selected()];
+  const contextNote = () => {
+    if (isScanner() || state.isRunning()) return "";
+    const report = isMonitor() ? state.monitor.monitorData() : state.primaryReport();
+    if (!report?.symbol || report.kind === "refresh" || report.symbol === selected()) return "";
+    const label = {
+      intraday: "Intraday", predict: "Next session", nextbar: "Next bar", pattern: "Weekday pattern",
+    }[report.kind];
+    const selection = selected() ? `${selected()} is selected` : "No symbol is selected";
+    if (isMonitor()) return `Monitoring ${report.symbol}; ${selection}. Submit to change the monitor.`;
+    return `Showing ${label} report for ${report.symbol}; ${selection}. Run ${label} to update it.`;
+  };
   createEffect(() => {
     state.analysisType();
     setDraft(state.symbol());
@@ -26,7 +37,7 @@ export default function AnalysisPanel(props) {
     if (isScanner()) return state.isRunning() ? "Scanning..." : "Scan now";
     if (isMonitor()) {
       if (state.isRunning()) return "Updating...";
-      return state.monitor.monitorData() ? "Refresh monitor" : "Start monitor";
+      return state.monitor.activeSymbol() === selected() ? "Refresh monitor" : "Start monitor";
     }
     return state.isRunning() ? "Running..." : "Run analysis";
   }
@@ -47,6 +58,7 @@ export default function AnalysisPanel(props) {
                   list="symbolList"
                   value={draft()}
                   aria-describedby="run-hint"
+                  aria-keyshortcuts="/"
                   onInput={(event) => setDraft(event.currentTarget.value.toUpperCase())}
                   placeholder="RELIANCE or NIFTY 50"
                   autocomplete="off"
@@ -84,7 +96,7 @@ export default function AnalysisPanel(props) {
             </For>
           </div>
           <Show when={meta()?.last_bar}>
-            <span class="freshness muted">Saved to {formatBarTimestamp(meta().last_bar)}</span>
+            <span class="freshness muted">Saved bars to {formatBarTimestamp(meta().last_bar)}</span>
           </Show>
           <Show when={state.symbols().includes(selected())}>
             <button class="text-button sync" type="button" aria-label={`Sync ${selected()}`}
@@ -92,9 +104,13 @@ export default function AnalysisPanel(props) {
               onClick={() => state.refreshMarketData(selected())}>Sync</button>
           </Show>
         </Show>
-        <button class="button watchlist-trigger" aria-haspopup="dialog" type="button" onClick={props.onWatchlist}>Watchlist</button>
+        <button class="button secondary-button watchlist-trigger" aria-haspopup="dialog" type="button" onClick={props.onWatchlist}>Watchlist</button>
       </form>
       <div id="run-hint" class={`hint ${state.runHintTone()}`} role="status">{state.runHint()}</div>
+      <Show when={state.syncNotice()}>
+        {(notice) => <div class={`hint ${notice().tone}`} role="status">{notice().text}</div>}
+      </Show>
+      <Show when={contextNote()}><p class="report-context-note" role="status">{contextNote()}</p></Show>
       <span class="sr-only" role="status">{state.runStatus()}</span>
     </section>
   );

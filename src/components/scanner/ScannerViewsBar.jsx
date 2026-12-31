@@ -12,7 +12,11 @@ export default function ScannerViewsBar(props) {
         disabled={!state.connected()}
         onChange={(event) => {
           const next = event.currentTarget.value;
-          if (!next) return;
+          if (!next) {
+            state.scanner.updateScannerFilters({}, { autoFetch: false, persistViewId: "" });
+            return;
+          }
+          props.onSelect();
           if (next === "__defaults__") {
             state.scanner.resetScannerFilters();
             return;
@@ -37,22 +41,18 @@ export default function ScannerViewsBar(props) {
       >
         Save view
       </button>
-      <button
-        type="button"
-        class="button secondary-button compact-button"
-        disabled={!state.connected()}
-        onClick={() => void state.scanner.resetScannerFiltersOnServer()}
-      >
-        Reset default
-      </button>
-      <button
-        type="button"
-        class="button secondary-button compact-button"
-        disabled={!state.connected()}
-        onClick={() => void state.scanner.saveCurrentFiltersAsDefaults()}
-      >
-        Set as default
-      </button>
+      <Show when={props.expanded}>
+        <button type="button" class="button secondary-button compact-button"
+          disabled={!state.connected()}
+          onClick={() => { props.onSelect(); void state.scanner.resetScannerFiltersOnServer(); }}>
+          Reset default
+        </button>
+        <button type="button" class="button secondary-button compact-button"
+          disabled={!state.connected()}
+          onClick={() => void state.scanner.saveCurrentFiltersAsDefaults()}>
+          Set as default
+        </button>
+      </Show>
       <Show when={state.scanner.scannerActiveViewId()}>
         <button
           type="button"

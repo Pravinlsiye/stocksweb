@@ -6,7 +6,6 @@ import { createGeminiSlice } from "./geminiSlice.js";
 import { createMonitorSlice } from "./monitorSlice.js";
 import { createScannerSlice } from "./scannerSlice.js";
 import {
-  DEFAULT_AGENT_PROMPT_SUFFIX,
   DEFAULT_QUICK_SYMBOLS,
   RECENT_SYMBOLS_STORAGE,
   STOCKS_ENDPOINT_STORAGE,
@@ -30,7 +29,12 @@ export function createStocksState() {
     readStoredValue(STOCKS_ENDPOINT_STORAGE) || getStocksApiBaseUrl(),
   );
   const [showKey, setShowKey] = createSignal(false);
-  const [connected, setConnected] = createSignal(false);
+  const [connectedKey, setConnectedKey] = createSignal("");
+  const connected = () => Boolean(connectedKey());
+  const apiKey = () => connectedKey() || key().trim();
+  let connection;
+  let session = new AbortController();
+  const sessionSignal = () => session.signal;
   const [marketStatus, setMarketStatus] = createSignal("");
   const [apiBuildLabel, setApiBuildLabel] = createSignal("");
   const [apiScannerSchemaVersion, setApiScannerSchemaVersion] = createSignal(null);
@@ -40,8 +44,9 @@ export function createStocksState() {
   const [symbol, setSymbol] = createSignal("");
   const [analysisType, setAnalysisType] = createSignal("intraday");
   const [newSymbol, setNewSymbol] = createSignal("");
-  const [analyzing, setIsRunning] = createSignal(false);
+  const [analyzing, setAnalyzing] = createSignal(false);
   const [isRefreshing, setIsRefreshing] = createSignal(false);
+  const [syncNotice, setSyncNotice] = createSignal(null);
   const [runStatus, setRunStatus] = createSignal("");
   const [runStatusTone, setRunStatusTone] = createSignal("");
   const [runHint, setRunHint] = createSignal("Connect in Settings to run analysis.");
@@ -51,6 +56,7 @@ export function createStocksState() {
   const [settingsHint, setSettingsHint] = createSignal("");
   const [settingsHintTone, setSettingsHintTone] = createSignal("");
   const [jobs, setJobs] = createSignal([]);
+  const [jobsError, setJobsError] = createSignal("");
   const [reports, setReports] = createSignal({});
   const jobResults = () => reports()[analysisType()]?.results || [];
   const jobError = () => reports()[analysisType()]?.error || "";
@@ -70,7 +76,7 @@ export function createStocksState() {
   }
 
   const monitor = createMonitorSlice({
-    key,
+    key: apiKey,
     symbols,
     symbol,
     rememberSymbol,
@@ -79,7 +85,9 @@ export function createStocksState() {
   });
 
   const scanner = createScannerSlice({
-    key,
+    key: apiKey,
+    connected,
+    sessionSignal,
     analysisType,
     setRunHint,
     setRunHintTone,
@@ -100,7 +108,7 @@ export function createStocksState() {
     monitorData: monitor.monitorData,
     scannerData: scanner.scannerData,
     hasActiveOutput,
-    fetchNews: (newsSymbol) => apiRequest(key().trim(), `/news/${encodeURIComponent(newsSymbol)}`),
+    fetchNews: (newsSymbol) => apiRequest(apiKey(), `/news/${encodeURIComponent(newsSymbol)}`, { signal: sessionSignal() }),
   });
 
   const selectedStockMeta = createMemo(() => {
@@ -135,37 +143,34 @@ export function createStocksState() {
     setTheme(next);
   }
 
-  function setKey(value) {
-    setKeySignal(value);
-    writeStoredValue(STOCKS_KEY_STORAGE, value.trim());
-  }
-
-  function setEndpoint(value) {
-    setEndpointSignal(value.trim().replace(/\/+$/, ""));
-  }
-
-  function setAnalysisMode(nextMode) {
+  function setAnalysisMode(nextMode, monitorSymbol) {
     if (nextMode === analysisType()) return;
     jobsApi.cancelAnalysis();
     if (analysisType() === "monitor") monitor.stopMonitorLoop();
     if (analysisType() === "scanner") scanner.stopScannerLoop();
+    if (!isRefreshing()) setSyncNotice(null);
     setRunHint("");
     setRunStatus("");
     setAnalysisType(nextMode);
-    if (nextMode === "scanner" && connected()) {
-      if (scanner.scannerData()) scanner.resume();
-      else void scanner.startScannerLoop();
-    }
-    if (nextMode === "monitor" && connected() && monitor.monitorData()) {
-      setSymbol(monitor.monitorData().symbol);
-      monitor.resume();
+    if (!connected()) return;
+    if (nextMode === "scanner") void scanner.resume();
+    if (nextMode === "monitor") {
+      if (monitorSymbol) {
+        setSymbol(monitorSymbol);
+        void monitor.startMonitorLoop({ overrideSymbol: monitorSymbol, allowUnlisted: true });
+      } else if (monitor.activeSymbol()) {
+        setSymbol(monitor.activeSymbol());
+        monitor.resume();
+      }
     }
   }
 
-  async function refreshCatalog(apiKey = key().trim()) {
-    if (!apiKey) return;
+  async function refreshCatalog() {
+    if (!connected()) return;
+    const signal = sessionSignal();
     try {
-      const entries = await apiRequest(apiKey, "/stocks");
+      const entries = await apiRequest(apiKey(), "/stocks", { signal });
+      if (signal.aborted) return;
       if (Array.isArray(entries)) {
         const map = {};
         for (const item of entries) {
@@ -179,10 +184,12 @@ export function createStocksState() {
   }
 
   async function refreshHealth() {
+    const signal = sessionSignal();
     try {
-      const response = await fetch(`${getStocksApiBaseUrl()}/health`, { cache: "no-store" });
+      const response = await fetch(`${getStocksApiBaseUrl()}/health`, { cache: "no-store", signal });
       if (!response.ok) return;
       const info = await response.json();
+      if (signal.aborted) return;
       if (info?.market_status) setMarketStatus(info.market_status);
       if (info?.api_build_label) {
         setApiBuildLabel(String(info.api_build_label));
@@ -197,25 +204,26 @@ export function createStocksState() {
   }
 
   const jobsApi = createJobActions({
-    key,
+    key: apiKey,
+    sessionSignal,
     symbol,
     symbols,
     analysisType,
     setAnalysisType,
     setSymbol,
     rememberSymbol,
-    isRunning,
-    setIsRunning,
+    analyzing,
+    setAnalyzing,
     isRefreshing,
     setIsRefreshing,
+    setSyncNotice,
     setRunStatus,
     setRunStatusTone,
     setRunHint,
     setRunHintTone,
     showJob,
     setJobs,
-    setSettingsHint,
-    setSettingsHintTone,
+    setJobsError,
     refreshCatalog,
     monitor,
     scanner,
@@ -223,13 +231,14 @@ export function createStocksState() {
 
   async function connect(event) {
     event?.preventDefault();
+    connection?.abort();
     const trimmedKey = key().trim();
     if (!trimmedKey) {
       setSettingsHint("Enter the Stocks API key.");
       setSettingsHintTone("bad");
       return false;
     }
-    const draft = endpoint();
+    const draft = endpoint().trim().replace(/\/+$/, "");
     if (!draft) {
       setSettingsHint("Enter the API endpoint.");
       setSettingsHintTone("bad");
@@ -237,12 +246,21 @@ export function createStocksState() {
     }
     setSettingsHint("Checking the API endpoint...");
     setSettingsHintTone("");
+    connection = new AbortController();
+    const { signal } = connection;
     try {
-      const list = await apiRequest(trimmedKey, "/symbols", { baseUrl: draft });
+      const list = await apiRequest(trimmedKey, "/symbols", { baseUrl: draft, signal });
+      if (signal.aborted) return false;
+      if (!Array.isArray(list)) throw new Error("Expected a list of symbols.");
+      const changed = trimmedKey !== connectedKey() || draft !== getStocksApiBaseUrl();
+      if (changed) clearSession();
+      setKeySignal(trimmedKey);
+      setEndpointSignal(draft);
+      writeStoredValue(STOCKS_KEY_STORAGE, trimmedKey);
       writeStoredValue(STOCKS_ENDPOINT_STORAGE, draft);
       setSymbols(list);
-      setConnected(true);
-      if (!symbol() && list.length) {
+      setConnectedKey(trimmedKey);
+      if (!list.includes(symbol()) && list.length) {
         const preferred = recentSymbols().find((item) => list.includes(item))
           || DEFAULT_QUICK_SYMBOLS.find((item) => list.includes(item))
           || list[0];
@@ -251,34 +269,51 @@ export function createStocksState() {
       setRunHint("");
       setSettingsHint("Connected.");
       setSettingsHintTone("ok");
-      void refreshCatalog(trimmedKey);
+      void refreshCatalog();
       void refreshHealth();
-      void jobsApi.refreshJobs(trimmedKey);
-      void scanner.loadScannerPreferences();
+      void jobsApi.refreshJobs();
+      if (changed) {
+        void scanner.loadScannerPreferences();
+        if (analysisType() === "scanner") void scanner.resume();
+      }
       return true;
     } catch (error) {
-      setConnected(false);
+      if (signal.aborted) return false;
+      clearSession();
       setSettingsHint(`Could not connect: ${error.message}`);
       setSettingsHintTone("bad");
       return false;
     }
   }
 
-  function disconnect() {
+  function clearSession() {
+    session.abort();
+    session = new AbortController();
+    setConnectedKey("");
     jobsApi.cancelAnalysis();
     monitor.resetMonitorData();
     scanner.resetScannerData();
-    setKey("");
-    setShowKey(false);
+    setIsRefreshing(false);
+    setSyncNotice(null);
     setSymbols([]);
     setStockCatalog({});
     setMarketStatus("");
     setApiBuildLabel("");
     setApiScannerSchemaVersion(null);
-    setConnected(false);
     setJobs([]);
+    setJobsError("");
     setReports({});
     setRunStatus("");
+    setAddHint("");
+  }
+
+  function disconnect() {
+    connection?.abort();
+    clearSession();
+    setKeySignal("");
+    writeStoredValue(STOCKS_KEY_STORAGE, "");
+    setShowKey(false);
+    setSymbol("");
     setRunHint("Connect in Settings to run analysis.");
     setRunHintTone("bad");
     setSettingsHint("Disconnected.");
@@ -296,14 +331,17 @@ export function createStocksState() {
     }
     setAddHint(`Fetching ${normalized} from Yahoo Finance...`);
     setAddHintTone("");
+    const signal = sessionSignal();
     try {
       const result = await addSymbolToCatalog(
-        { key, setSymbols, rememberSymbol, refreshCatalog },
+        { key: apiKey, setSymbols, rememberSymbol, refreshCatalog, signal },
         normalized,
       );
+      if (signal.aborted) return;
       const saved = result.stock?.symbol || result.symbol;
       if (result.status === "exists") rememberSymbol(normalized);
       setSymbol(saved);
+      if (analysisType() === "monitor") void monitor.startMonitorLoop();
       setNewSymbol("");
       setAddHint(
         result.status === "added"
@@ -312,6 +350,7 @@ export function createStocksState() {
       );
       setAddHintTone("ok");
     } catch (error) {
+      if (signal.aborted) return;
       setAddHint(`Could not add ${normalized}: ${error.message}`);
       setAddHintTone("bad");
     }
@@ -320,10 +359,7 @@ export function createStocksState() {
   function openSymbolFromScanner(targetSymbol) {
     const normalized = String(targetSymbol || "").trim().toUpperCase();
     if (!normalized) return;
-    scanner.stopScannerLoop();
-    setSymbol(normalized);
-    setAnalysisType("monitor");
-    void monitor.startMonitorLoop({ overrideSymbol: normalized, allowUnlisted: true });
+    setAnalysisMode("monitor", normalized);
   }
 
   async function saveScannerSymbolToWatchlist(targetSymbol) {
@@ -331,11 +367,13 @@ export function createStocksState() {
     if (!normalized || symbols().includes(normalized)) return true;
     setRunHint(`Adding ${normalized} 5m history to watchlist...`);
     setRunHintTone("");
+    const signal = sessionSignal();
     try {
       const result = await addSymbolToCatalog(
-        { key, setSymbols, rememberSymbol, refreshCatalog },
+        { key: apiKey, setSymbols, rememberSymbol, refreshCatalog, signal },
         normalized,
       );
+      if (signal.aborted) return false;
       setRunHint(
         result.status === "added"
           ? `Saved ${result.stock.symbol} to CSV watchlist (${result.stock.bars} bars).`
@@ -344,6 +382,7 @@ export function createStocksState() {
       setRunHintTone("ok");
       return true;
     } catch (error) {
+      if (signal.aborted) return false;
       setRunHint(`Could not add ${normalized}: ${error.message}`);
       setRunHintTone("bad");
       return false;
@@ -351,6 +390,8 @@ export function createStocksState() {
   }
 
   function disposeAll() {
+    connection?.abort();
+    session.abort();
     jobsApi.cancelAnalysis();
     monitor.dispose();
     scanner.disposeScanner();
@@ -358,15 +399,15 @@ export function createStocksState() {
 
   return {
     theme, setTheme, cycleTheme,
-    key, setKey, showKey, setShowKey,
-    endpoint, setEndpoint,
+    key, setKey: setKeySignal, apiKey, showKey, setShowKey,
+    endpoint, setEndpoint: setEndpointSignal,
     connected, marketStatus, apiBuildLabel, apiScannerSchemaVersion, refreshHealth,
     symbols, stockCatalog, selectedStockMeta, quickSymbols,
     symbol, setSymbol, analysisType, setAnalysisType: setAnalysisMode,
-    newSymbol, setNewSymbol, isRunning, isRefreshing,
+    newSymbol, setNewSymbol, isRunning, isRefreshing, syncNotice,
     runStatus, runStatusTone, runHint, runHintTone,
     addHint, addHintTone, settingsHint, settingsHintTone,
-    jobs, jobResults, jobError, primaryReport, hasActiveOutput,
+    jobs, jobsError, jobResults, jobError, primaryReport, hasActiveOutput,
     scanner, monitor, gemini,
     openSymbolFromScanner,
     saveScannerSymbolToWatchlist,

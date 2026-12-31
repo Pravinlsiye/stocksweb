@@ -56,7 +56,7 @@ export default function SettingsDialog(props) {
           </button>
         </div>
         <div class="settings-content">
-          <button class="button" type="button" onClick={state.cycleTheme}>
+          <button class="button secondary-button" type="button" onClick={state.cycleTheme}>
             Theme: {{ auto: "Auto", light: "Light", dark: "Dark" }[state.theme()]}
           </button>
           <section class="settings-section" aria-labelledby="stocksApiSettingsTitle">
@@ -65,6 +65,7 @@ export default function SettingsDialog(props) {
               <label for="apiEndpoint">API endpoint</label>
               <input
                 id="apiEndpoint" aria-describedby="settings-hint"
+                aria-invalid={state.settingsHintTone() === "bad" && !state.endpoint().trim()}
                 type="url"
                 value={state.endpoint()}
                 onInput={(event) => state.setEndpoint(event.currentTarget.value)}
@@ -77,6 +78,7 @@ export default function SettingsDialog(props) {
               <div class="secret-control">
                 <input
                   id="apiKey" aria-describedby="settings-hint"
+                  aria-invalid={state.settingsHintTone() === "bad" && Boolean(state.endpoint().trim())}
                   type={state.showKey() ? "text" : "password"}
                   value={state.key()}
                   onInput={(event) => state.setKey(event.currentTarget.value)}
@@ -93,11 +95,7 @@ export default function SettingsDialog(props) {
               </div>
             </div>
             <p class="key-note">Stored locally in this browser for automatic connection.</p>
-            <Show when={state.settingsHint()}>
-              <div id="settings-hint" class={`settings-feedback hint ${state.settingsHintTone()}`} role="status">
-                {state.settingsHint()}
-              </div>
-            </Show>
+            <div id="settings-hint" class={`settings-feedback hint ${state.settingsHintTone()}`} role="status">{state.settingsHint()}</div>
           </section>
 
           <section class="settings-section" aria-labelledby="geminiSettingsTitle">
@@ -146,6 +144,7 @@ export default function SettingsDialog(props) {
               <label for="promptSuffix">Instructions added to every review</label>
               <textarea
                 id="promptSuffix"
+                aria-describedby="suffix-feedback"
                 class="prompt-suffix"
                 rows="8"
                 value={suffixDraft()}
@@ -160,9 +159,7 @@ export default function SettingsDialog(props) {
                   Save instructions
                 </button>
               </div>
-              <Show when={suffixStatus()}>
-                <div class={`hint ${suffixStatusTone()}`} role="status">{suffixStatus()}</div>
-              </Show>
+              <div id="suffix-feedback" class={`hint ${suffixStatusTone()}`} role="status">{suffixStatus()}</div>
             </div>
           </section>
         </div>

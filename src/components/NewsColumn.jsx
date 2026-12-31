@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, untrack, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { apiRequest } from "../api/stocksClient.js";
 import { readStoredValue, writeStoredValue } from "../state/storage.js";
 import { formatNewsTime } from "./newsFormat.js";
@@ -11,14 +11,10 @@ export default function NewsColumn(props) {
   const [status, setStatus] = createSignal("");
   const [loading, setLoading] = createSignal(false);
   const [collapsed, setCollapsed] = createSignal(readStoredValue(NEWS_COLLAPSED_STORAGE) === "1");
-  let requestId = 0;
-
   const ticker = createMemo(() => String(props.symbol || "").trim().toUpperCase());
   createEffect(() => {
     const symbol = ticker();
-    const key = untrack(state.key).trim();
-    const current = ++requestId;
-    if (!symbol || !key || !state.connected()) {
+    if (!symbol || !state.connected()) {
       setItems([]);
       setLoading(false);
       setStatus(symbol ? "Connect to load news." : "");
@@ -27,20 +23,23 @@ export default function NewsColumn(props) {
     setItems([]);
     setLoading(true);
     setStatus("");
-    apiRequest(key, `/news/${encodeURIComponent(symbol)}`)
+    const controller = new AbortController();
+    const { signal } = controller;
+    onCleanup(() => controller.abort());
+    apiRequest(state.apiKey(), `/news/${encodeURIComponent(symbol)}`, { signal })
       .then((body) => {
-        if (current !== requestId) return;
+        if (signal.aborted) return;
         setItems(Array.isArray(body?.items) ? body.items : []);
         const failed = Object.values(body?.sources || {}).filter((source) => source?.error).length;
         setStatus(failed ? "Some news sources did not respond." : "");
       })
       .catch((error) => {
-        if (current !== requestId) return;
+        if (signal.aborted) return;
         setItems([]);
         setStatus(error?.message || "News unavailable.");
       })
       .finally(() => {
-        if (current === requestId) setLoading(false);
+        if (!signal.aborted) setLoading(false);
       });
   });
 

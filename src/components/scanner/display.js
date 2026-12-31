@@ -1,4 +1,4 @@
-import { num } from "../../utils/format";
+import { isNum, num } from "../../utils/format.js";
 
 export function surgeTabLabel(min1mRs) {
   const raw = String(min1mRs ?? "").trim();
@@ -16,19 +16,16 @@ export function callBadgeTone(call) {
 }
 
 export function formatPrice(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? `₹${num(n, 2)}` : "-";
+  return isNum(value) ? `₹${num(value, 2)}` : "-";
 }
 
-export function formatSignedDelta(value, digits = 1) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return "-";
-  return `${n > 0 ? "+" : ""}${num(n, digits)}`;
+export function changeFromOpen(row) {
+  return isNum(row.ltp) && row.open > 0 ? ((row.ltp - row.open) / row.open) * 100 : null;
 }
 
 export function formatSignedRupee(value) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return "-";
+  if (!isNum(value)) return "-";
+  const n = value;
   const sign = n > 0 ? "+" : n < 0 ? "-" : "";
   return `${sign}₹${Math.abs(n).toLocaleString("en-IN", {
     minimumFractionDigits: 2,
@@ -87,6 +84,9 @@ export function sortScannerItems(raw, sortState) {
       const av = a.chg_1m_rs === null || a.chg_1m_rs === undefined ? -1 : Math.abs(Number(a.chg_1m_rs));
       const bv = b.chg_1m_rs === null || b.chg_1m_rs === undefined ? -1 : Math.abs(Number(b.chg_1m_rs));
       return mult * (av - bv);
+    }
+    if (field === "from_open") {
+      return mult * ((changeFromOpen(a) ?? -Infinity) - (changeFromOpen(b) ?? -Infinity));
     }
     const av = Number(a[field] ?? -Infinity);
     const bv = Number(b[field] ?? -Infinity);

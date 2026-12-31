@@ -1,18 +1,13 @@
 /* Agent Review Panel (single surface, hairline usage strip) */
-.ai-panel {
-  margin-top: 22px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-1);
-  overflow: hidden;
-}
+.ai-panel { container-type: inline-size; border-top: 1px solid var(--line); }
 
 .ai-panel-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px;
+  padding: 12px 0;
+  flex-wrap: wrap;
   border-bottom: 1px solid var(--line);
   background: var(--surface-1);
 }
@@ -61,7 +56,7 @@
 
 .usage-cell small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -97,7 +92,7 @@
 .chat-new-button {
   min-height: 28px;
   padding: 0 9px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .chat-history-list {
@@ -109,7 +104,7 @@
 .chat-history-empty {
   padding: 18px 12px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   text-align: center;
 }
 
@@ -117,6 +112,7 @@
   width: 100%;
   min-height: 54px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 3px;
   padding: 8px 12px;
   border: 0;
@@ -136,14 +132,14 @@
 .chat-history-title {
   overflow: hidden;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .chat-history-time {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -157,6 +153,7 @@
 .chat-workspace-header {
   min-height: 48px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -189,13 +186,13 @@
   border-radius: 999px;
   color: var(--accent-strong);
   background: var(--accent-soft);
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .chat-delete-button {
   min-height: 30px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .chat-messages {
@@ -255,21 +252,23 @@
 
 .chat-message-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 6px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .chat-message-header strong {
   color: var(--ink);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .chat-message-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
@@ -281,7 +280,7 @@
   border-radius: 4px;
   color: var(--muted);
   background: transparent;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: color 140ms var(--ease-out), background-color 140ms var(--ease-out);
@@ -348,7 +347,7 @@
 .composer-model {
   height: 32px;
   min-width: 0;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .chat-mini-action {
@@ -358,7 +357,7 @@
   padding: 0 9px;
   color: var(--muted);
   background: var(--surface-1);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: border-color 140ms var(--ease-out), color 140ms var(--ease-out), transform 140ms var(--ease-out);
@@ -383,4 +382,24 @@
 .chat-composer-actions .button {
   min-width: 84px;
   min-height: 36px;
+}
+
+@container (max-width: 600px) {
+  .ai-panel-head { gap: 6px; }
+  .ai-panel-head > div:first-child { flex: 1 1 140px; }
+  .ai-panel-actions { gap: 4px; }
+  .usage-cell { padding: 8px 4px; font-size: 12px; overflow-wrap: anywhere; }
+  .chat-shell {
+    height: 660px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .chat-history { max-height: 126px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .chat-history-list { display: flex; overflow-x: auto; }
+  .chat-history-item { flex: 0 0 148px; }
+  .chat-workspace-header, .chat-composer, .chat-messages { padding: 8px; }
+  .chat-workspace-header > div { max-width: 100%; flex-wrap: wrap; gap: 4px; }
+  .chat-message { max-width: 100%; }
+  .composer-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .composer-model { grid-column: 1 / -1; }
 }

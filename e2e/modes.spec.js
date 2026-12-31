@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures.js";
-import { connectWorkspace, newsColumn, openWorkspace, runMode } from "./support/app.js";
+import { connectWorkspace, newsColumn, openWatchlist, openWorkspace, runMode } from "./support/app.js";
 
 function pane(page, title) {
   return page.locator(".report-pane").filter({
@@ -28,14 +28,14 @@ test("Given no report, When a recent symbol is chosen, Then analysis runs in one
 });
 
 test("Given Market movers, When the mode changes, Then Where to scan replaces the symbol field", async ({ page }) => {
-  await page.getByRole("tab", { name: "Market movers", exact: true }).click();
+  await page.getByRole("tab", { name: "Movers", exact: true }).click();
   await expect(page.getByLabel("Where to scan")).toBeVisible();
   await expect(page.getByRole("button", { name: "Scan now" })).toBeVisible();
 });
 
 test("Given Market movers, When the scanner is idle, Then the news column stays hidden", async ({ page }) => {
-  await page.getByRole("tab", { name: "Market movers", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "NSE market movers & intraday calls" })).toBeVisible();
+  await page.getByRole("tab", { name: "Movers", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Market movers" })).toBeVisible();
   await expect(newsColumn(page)).toHaveCount(0);
 });
 
@@ -98,7 +98,59 @@ test("Given live monitor, When it starts, Then news follows the monitored symbol
 });
 
 test("Given the watchlist, When TCS is picked, Then its symbol becomes active", async ({ page }) => {
+  await openWatchlist(page);
   await page.getByRole("button", { name: /^TCS/ }).click();
-  await expect(page.getByRole("button", { name: /^TCS/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel("Symbol", { exact: true })).toHaveValue("TCS");
+  await openWatchlist(page);
+  await expect(page.getByRole("button", { name: /^TCS/ })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a late analysis cannot replace another mode's report or leave its action busy", async ({ page, api }) => {
+  const gate = Promise.withResolvers();
+  api.analyzeGate = gate.promise;
+  try {
+    await runMode(page, "intraday", "Run analysis", "TCS");
+    await expect.poll(() => api.analyzeRequests.length).toBe(1);
+    api.analyzeGate = null;
+    await runMode(page, "predict", "Run analysis", "RELIANCE");
+    await expect(page.getByText("Next-session prediction: RELIANCE")).toBeVisible();
+  } finally {
+    gate.resolve();
+  }
+  await page.getByRole("tab", { name: "Intraday" }).click();
+  await expect(page.getByRole("button", { name: "Run analysis" })).toBeEnabled();
+  await expect(page.getByText("No report loaded yet")).toBeVisible();
+  await runMode(page, "intraday", "Run analysis", "TCS");
+  await expect(page.getByText("Intraday call: TCS")).toBeVisible();
+  await page.getByRole("tab", { name: "Next session" }).click();
+  await expect(page.getByText("Next-session prediction: RELIANCE")).toBeVisible();
+  await expect(page.getByText(/Showing Next session report for RELIANCE; TCS/)).toBeVisible();
+});
+
+test("live mode changes leave a pending CSV sync and its status alone", async ({ page, api }) => {
+  const gate = Promise.withResolvers();
+  api.refreshGate = gate.promise;
+  const main = page.getByRole("main");
+  try {
+    await page.getByLabel("Symbol", { exact: true }).fill("RELIANCE");
+    await page.getByRole("button", { name: "Sync RELIANCE" }).click();
+    await runMode(page, "scanner", "Scan now");
+    await runMode(page, "monitor", "Start monitor", "TCS");
+    await expect(page.getByText("TCS Live Monitor")).toBeVisible();
+    await expect(main.getByText("Refreshing RELIANCE 5m bars...")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sync TCS" })).toBeDisabled();
+  } finally {
+    gate.resolve();
+  }
+  await expect(main.getByText("Updated RELIANCE (+3 new bars).")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sync TCS" })).toBeEnabled();
+});
+
+test("queued analysis fallback keeps the primary report and releases Run", async ({ page, api }) => {
+  api.analyzeStatus = 405;
+  await runMode(page, "intraday", "Run analysis");
+  await expect(page.getByText("Intraday call: RELIANCE")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run analysis" })).toBeEnabled();
+  await page.getByRole("button", { name: "Activity" }).click();
+  await expect(page.getByRole("button", { name: /Succeeded RELIANCE intraday/ })).toBeVisible();
 });

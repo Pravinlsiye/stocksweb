@@ -78,7 +78,7 @@ export default function AppHeader(props) {
             <span class="header-count-dot" aria-hidden="true" />
           </Show>
         </button>
-        <button class="header-button" type="button" onClick={props.onSettings}>
+        <button class="header-button" type="button" aria-haspopup="dialog" onClick={props.onSettings}>
           Settings
         </button>
       </nav>

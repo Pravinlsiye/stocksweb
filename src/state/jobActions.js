@@ -4,71 +4,85 @@ import { POLL_MS } from "./storage.js";
 export function createJobActions(deps) {
   const {
     key,
+    sessionSignal,
     symbol,
     symbols,
     analysisType,
     setAnalysisType,
     setSymbol,
     rememberSymbol,
-    isRunning,
-    setIsRunning,
+    analyzing,
+    setAnalyzing,
     isRefreshing,
     setIsRefreshing,
+    setSyncNotice,
     setRunStatus,
     setRunStatusTone,
     setRunHint,
     setRunHintTone,
     showJob,
     setJobs,
-    setSettingsHint,
-    setSettingsHintTone,
+    setJobsError,
     refreshCatalog,
     monitor,
     scanner,
   } = deps;
 
   let analysis;
+  let latestJobs;
   function cancelAnalysis() {
     analysis?.abort();
     analysis = null;
-    setIsRunning(false);
+    setAnalyzing(false);
   }
 
-  async function refreshJobs(apiKeyOverride) {
-    const activeKey = typeof apiKeyOverride === "string" ? apiKeyOverride : key().trim();
+  async function refreshJobs() {
+    const activeKey = key().trim();
     if (!activeKey) return [];
+    const signal = sessionSignal();
+    const request = Symbol();
+    latestJobs = request;
+    setJobsError("");
     try {
-      const list = await apiRequest(activeKey, "/jobs?limit=15");
-      setJobs(list);
-      return list;
-    } catch {
+      let list;
       try {
-        const fallback = await apiRequest(activeKey, "/jobs?limit=5");
-        setJobs(fallback);
-        return fallback;
+        list = await apiRequest(activeKey, "/jobs?limit=15", { signal });
       } catch (error) {
-        setJobs([]);
-        setSettingsHint(`Could not load jobs: ${error.message}`);
-        setSettingsHintTone("bad");
-        return [];
+        if (signal.aborted || request !== latestJobs) return [];
+        if (error.status !== 400 && error.status !== 422) throw error;
+        list = await apiRequest(activeKey, "/jobs?limit=5", { signal });
       }
+      if (!signal.aborted && request === latestJobs) setJobs(list);
+      return list;
+    } catch (error) {
+      if (signal.aborted || request !== latestJobs) return [];
+      setJobsError(`Could not load jobs: ${error.message}`);
+      return [];
     }
   }
 
   async function removeJob(jobId) {
+    const signal = sessionSignal();
+    setJobsError("");
     try {
-      await apiRequest(key().trim(), `/jobs/${jobId}`, { method: "DELETE" });
-      setJobs((current) => current.filter((item) => item.id !== jobId));
+      const removed = await apiRequest(key().trim(), `/jobs/${jobId}`, { method: "DELETE", signal });
+      if (signal.aborted) return false;
+      latestJobs = null;
+      setJobs((current) => current.flatMap((item) => {
+        if (item.id !== jobId) return [item];
+        return item.status === "queued" && removed?.error === "cancelled by user" ? [removed] : [];
+      }));
       return true;
     } catch (error) {
-      setRunHint(`Could not remove job: ${error.message}`);
-      setRunHintTone("bad");
+      if (signal.aborted) return false;
+      setJobsError(`Could not remove job: ${error.message}`);
       return false;
     }
   }
 
   async function openJob(jobId) {
     cancelAnalysis();
+    setJobsError("");
     analysis = new AbortController();
     const { signal } = analysis;
     try {
@@ -89,8 +103,7 @@ export function createJobActions(deps) {
       return true;
     } catch (error) {
       if (signal.aborted) return false;
-      setRunHint(`Could not load job: ${error.message}`);
-      setRunHintTone("bad");
+      setJobsError(`Could not load job: ${error.message}`);
       return false;
     }
   }
@@ -104,30 +117,35 @@ export function createJobActions(deps) {
       if (job.status === "succeeded" || job.status === "failed") return job;
       const seconds = Math.round((Date.now() - startedAt) / 1000);
       const prog = job.progress;
+      const isAnalysis = signal === analysis?.signal;
       if (prog && typeof prog.completed === "number" && prog.total > 0) {
-        if (signal) setRunStatus(`${job.status} ${prog.completed}/${prog.total} (${prog.percent ?? 0}%)`);
+        if (isAnalysis) setRunStatus(`${job.status} ${prog.completed}/${prog.total} (${prog.percent ?? 0}%)`);
         onProgress?.(prog, seconds);
-      } else if (signal) {
+      } else if (isAnalysis) {
         setRunStatus(`${job.status} (${seconds}s)`);
       }
-      if (signal) setRunStatusTone("run");
-      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+      if (isAnalysis) setRunStatusTone("run");
+      await new Promise((resolve) => {
+        function finish() {
+          clearTimeout(timer);
+          signal.removeEventListener("abort", finish);
+          resolve();
+        }
+        const timer = setTimeout(finish, POLL_MS);
+        signal.addEventListener("abort", finish, { once: true });
+      });
     }
   }
 
   async function runAnalysis(event) {
     event?.preventDefault();
     if (analysisType() === "scanner") {
-      monitor.stopMonitorLoop();
-      await scanner.startScannerLoop();
-      return;
+      return scanner.startScannerLoop();
     }
     if (analysisType() === "monitor") {
-      scanner.stopScannerLoop();
-      await monitor.startMonitorLoop();
-      return;
+      return monitor.startMonitorLoop();
     }
-    if (isRunning()) return;
+    if (analyzing()) return;
     const normalized = symbol().trim().toUpperCase();
     if (!symbols().includes(normalized)) {
       setRunHint(`"${normalized || "Symbol"}" is not in the available list.`);
@@ -140,7 +158,7 @@ export function createJobActions(deps) {
     const { signal } = analysis;
     const body = JSON.stringify({ type: analysisType(), symbol: normalized });
     setRunHint("");
-    setIsRunning(true);
+    setAnalyzing(true);
     setRunStatus("analyzing");
     setRunStatusTone("run");
     const startedAt = Date.now();
@@ -178,18 +196,19 @@ export function createJobActions(deps) {
       setRunHint(error.message);
       setRunHintTone("bad");
     } finally {
-      if (!signal.aborted) setIsRunning(false);
+      if (!signal.aborted) setAnalyzing(false);
     }
   }
 
   async function refreshMarketData(targetSymbol) {
     if (isRefreshing()) return;
+    const signal = sessionSignal();
     const scoped = typeof targetSymbol === "string" && targetSymbol.trim()
       ? targetSymbol.trim().toUpperCase()
       : null;
     setIsRefreshing(true);
-    setRunHint(scoped ? `Refreshing ${scoped} 5m bars...` : "Refreshing all NSE symbols in background...");
-    setRunHintTone("");
+    const notify = (text, tone = "") => setSyncNotice({ text, tone });
+    notify(scoped ? `Refreshing ${scoped} 5m bars...` : "Refreshing all NSE symbols in background...");
     try {
       let job;
       if (scoped) {
@@ -197,29 +216,33 @@ export function createJobActions(deps) {
           job = await apiRequest(
             key().trim(),
             `/stocks/${encodeURIComponent(scoped)}/refresh`,
-            { method: "POST" },
+            { method: "POST", signal },
           );
         } catch (directError) {
+          if (signal.aborted) return;
           if (directError?.status !== 404 && directError?.status !== 405) {
             throw directError;
           }
           const accepted = await apiRequest(key().trim(), "/refresh", {
             method: "POST",
+            signal,
             body: JSON.stringify({ symbol: scoped }),
           });
-          job = await waitForJob(accepted.id, Date.now());
+          job = await waitForJob(accepted.id, Date.now(), { signal });
         }
       } else {
-        const accepted = await apiRequest(key().trim(), "/refresh", { method: "POST" });
+        const accepted = await apiRequest(key().trim(), "/refresh", { method: "POST", signal });
         job = await waitForJob(accepted.id, Date.now(), {
+          signal,
           onProgress: (prog, seconds) => {
             const cur = prog.current_symbol ? ` (${prog.current_symbol})` : "";
-            setRunHint(
+            notify(
               `Refreshing all NSE symbols: ${prog.completed}/${prog.total}${cur} - ${prog.updated ?? 0} updated (${seconds}s)...`,
             );
           },
         });
       }
+      if (signal.aborted) return;
       if (job.status === "succeeded") {
         const result = job.results?.[0]?.data;
         const updated = result?.updated?.length ?? 0;
@@ -227,26 +250,25 @@ export function createJobActions(deps) {
         const healedSuffix = healed > 0 ? `, ${healed} duplicate rows cleaned` : "";
         if (scoped) {
           const bars = result?.updated?.[0]?.new_bars ?? 0;
-          setRunHint(
+          notify(
             bars > 0
               ? `Updated ${scoped} (+${bars} new bars${healedSuffix}).`
               : `${scoped} is already up to date${healedSuffix}.`,
+            "ok",
           );
         } else {
-          setRunHint(`Refresh complete (${updated} symbols updated${healedSuffix}).`);
+          notify(`Refresh complete (${updated} symbols updated${healedSuffix}).`, "ok");
         }
-        setRunHintTone("ok");
         void refreshCatalog();
         void refreshJobs();
       } else {
-        setRunHint(`Refresh failed: ${job.error || "Unknown error"}`);
-        setRunHintTone("bad");
+        notify(`Refresh failed: ${job.error || "Unknown error"}`, "bad");
       }
     } catch (error) {
-      setRunHint(`Refresh failed: ${error.message}`);
-      setRunHintTone("bad");
+      if (signal.aborted) return;
+      notify(`Refresh failed: ${error.message}`, "bad");
     } finally {
-      setIsRefreshing(false);
+      if (!signal.aborted) setIsRefreshing(false);
     }
   }
 

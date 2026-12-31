@@ -33,4 +33,7 @@
 
 - The approved full-width decision-first references supersede the rail layout. Keep Watchlist in a sheet and move theme/version to Settings.
 - Verified backend report order, price bases, tracked-position semantics, cancellation status and saved-view clearing against read-only API source.
-- In progress: isolate report requests, rebuild the workspace, verify real-shape fixtures and capture external screenshots. PR delivery is separate.
+- Verified the existing XState 5.33.5 npm install, lock and exported actor/test APIs. Shared polling now owns request parameters, active invocation, retry delay, pauses, snapshots and errors for each live mode.
+- Finished the contract-note layout and keyboard controls, shared price ladders, compact Movers filters and results, position editor, chart, report ordering, Activity and review context.
+- Validated locally: 31 unit tests and 106 Chromium journeys without retries, production and Pages builds, editor diagnostics and whitespace checks. Browser tests use intercepted requests, not live trading or Gemini services.
+- Inspected light and dark screenshots at 1440, 1280, 1024, 960, 768, 390 and 320px. The Intraday plan ended at 440px on desktop and 672px on phone. Screenshots remain outside the repository for the PR description.

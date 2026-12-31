@@ -16,22 +16,35 @@ export async function connectWorkspace(page) {
 
 export async function runMode(page, mode, buttonName, symbol = "RELIANCE") {
   const modeLabel = {
-    scanner: "Market movers",
+    scanner: "Movers",
     intraday: "Intraday",
-    monitor: "Live monitor",
+    monitor: "Monitor",
     predict: "Next session",
-    nextbar: "Next bar",
+    nextbar: "Next bar beta",
   }[mode];
+  await expect(page.getByRole("button", { name: "Activity" })).toBeEnabled();
   await page.getByRole("tab", { name: modeLabel, exact: true }).click();
-  const field = mode === "scanner"
-    ? page.getByLabel("Where to scan", { exact: true })
-    : page.getByLabel("Symbol", { exact: true });
-  if (symbol && mode !== "scanner" && await field.count()) {
-    await field.fill(symbol);
+  if (mode === "scanner") {
+    await expect(page.getByRole("button", { name: buttonName })).toBeEnabled();
+    return;
   }
-  await page.getByRole("button", { name: buttonName }).click();
+  if (symbol) await page.getByLabel("Symbol", { exact: true }).fill(symbol);
+  await page.getByRole("button", { name: buttonName, exact: true }).click();
 }
 
 export function newsColumn(page) {
   return page.getByRole("complementary", { name: "Stock news" });
+}
+
+export async function openWatchlist(page) {
+  await page.getByRole("button", { name: "Watchlist", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: /Watchlist/ });
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+export async function openChat(page) {
+  const panel = page.getByRole("region", { name: "Gemini review" });
+  await panel.getByRole("button", { name: "Show chat" }).click();
+  return panel;
 }

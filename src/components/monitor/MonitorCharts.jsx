@@ -1,274 +1,116 @@
-import { createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { isNum, num } from "../../utils/format.js";
 
-export function MonitorPriceLadder(props) {
-  const points = () => {
-    const raw = [];
-    if (isNum(props.stopLoss)) raw.push({ kind: "sl", label: "SL", price: props.stopLoss });
-    if (isNum(props.trigger)) raw.push({ kind: "entry", label: props.triggerLabel || "Trigger", price: props.trigger });
-    if (isNum(props.ltp)) raw.push({ kind: "ltp", label: "LTP", price: props.ltp });
-    if (isNum(props.t1)) raw.push({ kind: "tp", label: "T1", price: props.t1 });
-    if (isNum(props.t2)) raw.push({ kind: "tp", label: "T2", price: props.t2 });
-    return raw.sort((a, b) => a.price - b.price);
+const width = 680;
+const height = 196;
+const pad = 14;
+
+function tapeGeometry(report) {
+  const bars = (report.tape || []).filter((bar) => isNum(bar.close));
+  if (bars.length < 2) return null;
+  const pos = report.position_advisor;
+  const radar = report.entry_radar || {};
+  const lines = (pos ? [
+    ["Entry", pos.entry_price, "entry"],
+    ["Trailing SL", pos.trailing_sl, "sl"],
+    ["Next target", pos.next_target, "tp"],
+  ] : [
+    ["Trigger", radar.trigger_price, "entry"],
+    ["SL", radar.stop_loss, "sl"],
+    ["T1", radar.scalp_target_1, "tp"],
+  ]).filter(([, value]) => isNum(value) && value > 0);
+  const horizons = [5, 10, 15].map((min) => report.forecast?.[`horizon_${min}m`]);
+  const cone = horizons.every((h) => isNum(h?.p25) && isNum(h.median) && isNum(h.p75));
+  const prices = [
+    ...bars.flatMap((bar) => [bar.close, bar.ema9, bar.vwap]).filter(isNum),
+    ...lines.map(([, price]) => price),
+    ...(cone ? horizons.flatMap((h) => [h.p25, h.median, h.p75]) : []),
+  ];
+  const min = Math.min(...prices);
+  const range = Math.max(...prices) - min;
+  const last = bars.length - 1;
+  const slots = last + (cone ? 3 : 0);
+  const x = (index) => pad + (index / slots) * (width - 2 * pad);
+  const y = (price) => range ? height - pad - (price - min) / range * (height - 2 * pad) : height / 2;
+  const point = (index, price) => `${x(index).toFixed(1)},${y(price).toFixed(1)}`;
+  const series = (key) => bars.map((bar, i) => isNum(bar[key]) ? point(i, bar[key]) : "").filter(Boolean).join(" ");
+  const end = point(last, bars[last].close);
+  const forecast = (key) => horizons.map((h, i) => point(last + 1 + i, h[key]));
+  return {
+    bars, last, slots, lines, x, y,
+    close: series("close"),
+    vwap: series("vwap"),
+    ema: series("ema9"),
+    cone: cone ? [end, ...forecast("p75"), ...forecast("p25").reverse()].join(" ") : "",
+    median: cone ? [end, ...forecast("median")].join(" ") : "",
   };
-
-  return (
-    <Show when={points().length >= 3}>
-      {() => {
-        const items = points();
-        const min = items[0].price;
-        const max = items[items.length - 1].price;
-        const span = max - min || 1;
-        const pos = (price) => Math.max(3, Math.min(97, ((price - min) / span) * 100));
-
-        return (
-          <div class="price-ladder" aria-label="Entry and target price ladder">
-            <div class="price-ladder-track">
-              <For each={items}>
-                {(pt) => (
-                  <span
-                    class={`ladder-dot ${pt.kind}`}
-                    style={{ left: `${pos(pt.price)}%` }}
-                    title={`${pt.label}: ${num(pt.price)}`}
-                  />
-                )}
-              </For>
-            </div>
-            <div class="price-ladder-labels">
-              <For each={items}>
-                {(pt) => (
-                  <span class={`ladder-tag ${pt.kind}`}>
-                    <b>{pt.label}</b> {num(pt.price)}
-                  </span>
-                )}
-              </For>
-            </div>
-          </div>
-        );
-      }}
-    </Show>
-  );
 }
 
 export function MonitorTapeChart(props) {
-  const tape = () => props.report?.tape || [];
+  const chart = createMemo(() => tapeGeometry(props.report));
+  const [hover, setHover] = createSignal(null);
+  const index = () => Math.min(hover(), chart().last);
+  const bar = () => hover() === null ? null : chart().bars[index()];
+
+  function move(event) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const ratio = ((event.clientX - rect.left) / rect.width * width - pad) / (width - pad * 2);
+    setHover(Math.max(0, Math.min(chart().last, Math.round(ratio * chart().slots))));
+  }
+
+  function navigate(event) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    setHover(Math.max(0, Math.min(chart().last, index() + (event.key === "ArrowRight" ? 1 : -1))));
+  }
 
   return (
-    <Show when={tape().length > 1} fallback={<p class="muted small">Waiting for intraday bars...</p>}>
-      {() => {
-        const bars = tape();
-        const forecast = props.report?.forecast || {};
-        const pos = props.report?.position_advisor;
-        const radar = props.report?.entry_radar || {};
-
-        const f5 = forecast.horizon_5m;
-        const f10 = forecast.horizon_10m;
-        const f15 = forecast.horizon_15m;
-        const hasCone = f5 && f10 && f15 && isNum(f15.p25) && isNum(f15.p75);
-
-        const futureSteps = hasCone ? 3 : 0;
-        const totalSlots = bars.length + futureSteps;
-        const width = 680;
-        const height = 196;
-        const padX = 12;
-        const padY = 16;
-
-        const refLines = [];
-        if (pos) {
-          if (isNum(pos.entry_price)) refLines.push({ label: `${pos.side} Entry`, price: pos.entry_price, kind: "entry" });
-          if (isNum(pos.trailing_sl)) refLines.push({ label: "Trail SL", price: pos.trailing_sl, kind: "sl" });
-          if (isNum(pos.next_target)) refLines.push({ label: "Target", price: pos.next_target, kind: "tp" });
-        } else {
-          if (isNum(radar.trigger_price)) refLines.push({ label: "Trigger", price: radar.trigger_price, kind: "entry" });
-          if (isNum(radar.stop_loss)) refLines.push({ label: "SL", price: radar.stop_loss, kind: "sl" });
-          if (isNum(radar.scalp_target_1)) refLines.push({ label: "T1", price: radar.scalp_target_1, kind: "tp" });
-        }
-
-        const pricePool = [
-          ...bars.map((b) => b.close),
-          ...bars.map((b) => b.vwap).filter(isNum),
-          ...bars.map((b) => b.ema9).filter(isNum),
-          ...refLines.map((r) => r.price),
-        ];
-        if (hasCone) {
-          pricePool.push(f5.p25, f5.p75, f10.p25, f10.p75, f15.p25, f15.p75);
-        }
-
-        const minP = Math.min(...pricePool);
-        const maxP = Math.max(...pricePool);
-        const span = maxP - minP || 1;
-
-        const xAt = (idx) => padX + (idx / Math.max(totalSlots - 1, 1)) * (width - 2 * padX);
-        const yAt = (val) => padY + ((maxP - val) / span) * (height - 2 * padY);
-
-        const closePath = bars
-          .map((b, i) => `${i === 0 ? "M" : "L"}${xAt(i).toFixed(1)},${yAt(b.close).toFixed(1)}`)
-          .join(" ");
-
-        const emaPath = bars
-          .filter((b) => isNum(b.ema9))
-          .map((b, i) => `${i === 0 ? "M" : "L"}${xAt(bars.indexOf(b)).toFixed(1)},${yAt(b.ema9).toFixed(1)}`)
-          .join(" ");
-
-        const vwapBars = bars.map((b, idx) => ({ idx, vwap: b.vwap })).filter((item) => isNum(item.vwap));
-        const vwapPath = vwapBars
-          .map((item, i) => `${i === 0 ? "M" : "L"}${xAt(item.idx).toFixed(1)},${yAt(item.vwap).toFixed(1)}`)
-          .join(" ");
-
-        const lastIdx = bars.length - 1;
-        const lastClose = bars[lastIdx].close;
-
-        let conePolygon = "";
-        let medianForecastPath = "";
-        if (hasCone) {
-          const cPts = [
-            [xAt(lastIdx), yAt(lastClose)],
-            [xAt(lastIdx + 1), yAt(f5.p75)],
-            [xAt(lastIdx + 2), yAt(f10.p75)],
-            [xAt(lastIdx + 3), yAt(f15.p75)],
-            [xAt(lastIdx + 3), yAt(f15.p25)],
-            [xAt(lastIdx + 2), yAt(f10.p25)],
-            [xAt(lastIdx + 1), yAt(f5.p25)],
-          ];
-          conePolygon = cPts.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" ");
-          medianForecastPath = [
-            `M${xAt(lastIdx).toFixed(1)},${yAt(lastClose).toFixed(1)}`,
-            `L${xAt(lastIdx + 1).toFixed(1)},${yAt(f5.median).toFixed(1)}`,
-            `L${xAt(lastIdx + 2).toFixed(1)},${yAt(f10.median).toFixed(1)}`,
-            `L${xAt(lastIdx + 3).toFixed(1)},${yAt(f15.median).toFixed(1)}`,
-          ].join(" ");
-        }
-
-        const [hoverIdx, setHoverIdx] = createSignal(null);
-
-        function handlePointer(event) {
-          const rect = event.currentTarget.getBoundingClientRect();
-          const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-          const idx = Math.min(bars.length - 1, Math.round(ratio * (totalSlots - 1)));
-          setHoverIdx(idx);
-        }
-
-        const clampedLeftPct = () => {
-          const idx = hoverIdx();
-          if (idx === null) return 50;
-          const raw = (xAt(idx) / width) * 100;
-          return Math.max(14, Math.min(86, raw));
-        };
-
-        return (
-          <div class="chart monitor-chart">
-            <svg
-              viewBox={`0 0 ${width} ${height}`}
-              preserveAspectRatio="none"
-              tabIndex="0"
-              role="img"
-              aria-label={`Live ${props.report.granularity} price tape from ${bars[0].time} to ${bars[lastIdx].time} with 15 minute forecast cone`}
-              onPointerMove={handlePointer}
-              onPointerLeave={() => setHoverIdx(null)}
-              onFocus={() => {
-                if (hoverIdx() === null) setHoverIdx(lastIdx);
-              }}
-              onBlur={() => setHoverIdx(null)}
-              onKeyDown={(event) => {
-                const cur = hoverIdx() ?? lastIdx;
-                if (event.key === "ArrowLeft") {
-                  event.preventDefault();
-                  setHoverIdx(Math.max(0, cur - 1));
-                } else if (event.key === "ArrowRight") {
-                  event.preventDefault();
-                  setHoverIdx(Math.min(lastIdx, cur + 1));
-                }
-              }}
-            >
-              <For each={refLines}>
-                {(ref) => (
-                  <line
-                    x1={padX}
-                    x2={width - padX}
-                    y1={yAt(ref.price)}
-                    y2={yAt(ref.price)}
-                    class={`monitor-ref-line ${ref.kind}`}
-                  />
-                )}
-              </For>
-
-              <Show when={hasCone}>
-                <line
-                  x1={xAt(lastIdx)}
-                  x2={xAt(lastIdx)}
-                  y1={padY}
-                  y2={height - padY}
-                  class="zero-line"
-                />
-                <polygon points={conePolygon} class="forecast-cone" />
-                <path d={medianForecastPath} class="forecast-median-line" />
-              </Show>
-
-              <Show when={vwapPath}>
-                <path d={vwapPath} class="monitor-vwap-line" />
-              </Show>
-              <Show when={emaPath}>
-                <path d={emaPath} class="monitor-ema-line" />
-              </Show>
-              <path d={closePath} class="monitor-close-line" />
-
-              <circle
-                cx={xAt(lastIdx)}
-                cy={yAt(lastClose)}
-                r="3.8"
-                class="chart-dot live"
-              />
-
-              <Show when={hoverIdx() !== null && bars[hoverIdx()]}>
-                {(bar) => (
-                  <>
-                    <line
-                      x1={xAt(hoverIdx())}
-                      x2={xAt(hoverIdx())}
-                      y1={padY}
-                      y2={height - padY}
-                      class="chart-crosshair"
-                    />
-                    <circle
-                      cx={xAt(hoverIdx())}
-                      cy={yAt(bar().close)}
-                      r="3.5"
-                      class="chart-dot primary"
-                    />
-                  </>
-                )}
-              </Show>
-            </svg>
-
-            <Show when={hoverIdx() !== null && bars[hoverIdx()]}>
-              {(bar) => (
-                <div class="chart-tooltip" style={{ left: `${clampedLeftPct()}%` }}>
-                  <strong>{bar().time}</strong>
-                  <span>Close: {num(bar().close)}</span>
-                  <Show when={isNum(bar().vwap)}>
-                    <span>VWAP: {num(bar().vwap)}</span>
-                  </Show>
-                  <span>Vol: {num(bar().volume, 0)}</span>
-                </div>
+    <Show when={chart()} fallback={<p class="muted">Waiting for intraday bars...</p>}>
+      {(c) => (
+        <div class="chart monitor-chart">
+          <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" tabIndex="0" role="img"
+            aria-label={`Live ${props.report.granularity} price tape from ${c().bars[0].time} to ${c().bars[c().last].time}${c().cone ? " with 15 minute forecast cone" : ""}`}
+            onPointerMove={move}
+            onPointerLeave={(event) => { if (!event.currentTarget.matches(":focus")) setHover(null); }}
+            onFocus={() => setHover(c().last)} onBlur={() => setHover(null)} onKeyDown={navigate}>
+            <For each={c().lines}>
+              {([, price, kind]) => (
+                <line x1={pad} x2={width - pad} y1={c().y(price)} y2={c().y(price)} class={`monitor-ref-line ${kind}`} />
               )}
+            </For>
+            <Show when={c().cone}>
+              <polygon points={c().cone} class="forecast-cone" />
+              <polyline points={c().median} class="forecast-median-line" />
             </Show>
-
-            <div class="chart-legend monitor-legend">
-              <span><i class="swatch live" /> Price ({props.report.granularity})</span>
-              <Show when={vwapBars.length > 0}>
-                <span><i class="swatch primary" /> Session VWAP</span>
-              </Show>
-              <span><i class="swatch secondary" /> EMA 9</span>
-              <Show when={hasCone}>
-                <span><i class="swatch cone" /> +5m / +10m / +15m 25-75% Cone</span>
-              </Show>
-              <span class="chart-axis">
-                {bars[0].time} to {bars[lastIdx].time} (+15m horizon)
-              </span>
+            <polyline points={c().vwap} class="monitor-vwap-line" />
+            <polyline points={c().ema} class="monitor-ema-line" />
+            <polyline points={c().close} class="monitor-close-line" />
+            <circle cx={c().x(c().last)} cy={c().y(c().bars[c().last].close)} r="3.8" fill="var(--ink)" />
+            <Show when={bar()}>
+              <line x1={c().x(index())} x2={c().x(index())} y1={pad} y2={height - pad} stroke="var(--chart-crosshair)" />
+              <circle cx={c().x(index())} cy={c().y(bar().close)} r="4" fill="var(--chart-primary)" />
+            </Show>
+          </svg>
+          <Show when={bar()}>
+            <div class="chart-tooltip" style={{ left: `clamp(76px, ${c().x(index()) / width * 100}%, 100% - 76px)` }}>
+              <strong>{bar().time} IST</strong>
+              <span>Close: {num(bar().close)}</span>
+              <Show when={isNum(bar().vwap)}><span>VWAP: {num(bar().vwap)}</span></Show>
+              <span>Vol: {num(bar().volume, 0)}</span>
             </div>
+          </Show>
+          <div class="legend monitor-legend">
+            <span style={{ "--c": "var(--ink)" }}>Price ({props.report.granularity})</span>
+            <Show when={c().vwap}><span style={{ "--c": "var(--chart-primary)" }}>Session VWAP</span></Show>
+            <Show when={c().ema}><span style={{ "--c": "var(--chart-secondary)" }}>EMA 9</span></Show>
+            <For each={c().lines}>
+              {([name, , kind]) => <span class={kind}>{name}</span>}
+            </For>
+            <Show when={c().cone}><span class="cone">15m forecast · 25th to 75th percentile</span></Show>
+            <span class="legend-range">{c().bars[0].time} to {c().bars[c().last].time} IST</span>
           </div>
-        );
-      }}
+        </div>
+      )}
     </Show>
   );
 }

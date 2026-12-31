@@ -11,7 +11,6 @@ import {
 import {
   Kv,
   Levels,
-  Metric,
   Pane,
   PathChart,
   PriceLadder,
@@ -22,10 +21,19 @@ export default function IntradayReport(props) {
   const d = props.data;
   const call = d.call || {};
   const score = d.score || { bull: 0, bear: 0, bull_count: 0, bear_count: 0 };
-  const total = score.bull + score.bear || 1;
   const q = d.quote || {};
   const ind = d.indicators || {};
   const pat = d.pattern || {};
+  const short = directionTone(call.direction) === "down";
+  const entry = call.reference_entry ?? (short ? call.entry_low : call.entry_high);
+  const plan = isNum(entry) && entry > 0;
+  const targets = (call.targets || []).map((target) => ({
+    price: target.price,
+    note: [
+      isNum(target.rr) && `1:${num(target.rr)}`,
+      isNum(target.pnl_per_100) && rupees(target.pnl_per_100),
+    ].filter(Boolean).join(" · "),
+  }));
 
   const intradaySeries = () => {
     const out = [];
@@ -50,43 +58,30 @@ export default function IntradayReport(props) {
 
   return (
     <>
-      <div class={`verdict ${directionTone(d.bias)}`}>
-        <div class="verdict-metrics">
-          <Metric label="Bias" value={d.bias || "-"} tone={directionTone(d.bias)} />
-          <Metric label="Call" value={call.direction || "-"} />
-          <Metric label="Setup" value={d.setup_quality || call.setup_quality || "-"} />
-          <Metric label="Risk" value={d.risk_level || call.risk_level || "-"} />
+      <div class="decision">
+        <div>
+          <strong class={`decision-value ${directionTone(call.direction)}`}>{call.direction || "No call"}</strong>
+          <div class="decision-copy">
+            <span>{d.bias}</span>
+            <span>{d.setup_quality || call.setup_quality || "-"} setup</span>
+            <span>{d.risk_level || call.risk_level || "-"} risk</span>
+            <Show when={isNum(d.confidence_pct)}><span>{d.confidence_pct}% conviction</span></Show>
+          </div>
         </div>
         <div class="verdict-end">
-          <div class="verdict-date">{d.session_date || ""}</div>
-          <div class="big">{num(q.ltp)}</div>
-          <span class={q.chg_pct > 0 ? "up" : q.chg_pct < 0 ? "down" : ""}>
-            {pct(q.chg_pct)}
-          </span>
+          <span class="muted">Last price</span>
+          <strong class="decision-value">{num(q.ltp)}</strong>
+          <span class={tone(q.chg_pct)}>{pct(q.chg_pct)}</span> from open
         </div>
       </div>
 
-      <div class="decision-strip">
-        <div>
-          <span>Market</span>
-          <strong>{d.market_status || "-"}</strong>
-        </div>
-        <div>
-          <span>Feed</span>
-          <strong class={d.data_freshness === "LIVE" ? "up" : d.data_freshness === "STALE" ? "down" : ""}>
-            {d.data_freshness || "-"}
-          </strong>
-        </div>
-        <div>
-          <span>Volume</span>
-          <strong class={q.volume_state === "STRONG" ? "up" : q.volume_state === "WEAK" ? "down" : ""}>
-            {q.volume_state || "-"}
-          </strong>
-        </div>
-        <div>
-          <span>Conviction</span>
-          <strong>{d.confidence_pct != null ? `${d.confidence_pct}%` : "-"}</strong>
-        </div>
+      <div class="decision-meta">
+        <span>NSE {d.market_status || "-"} · {d.session_date}</span>
+        <span class={d.data_freshness === "STALE" ? "down" : ""}>{d.data_freshness || "Unknown"} feed</span>
+        <Show when={isNum(q.vwap)}>
+          <span>Price {q.ltp > q.vwap ? "above" : q.ltp < q.vwap ? "below" : "at"} VWAP {num(q.vwap)}</span>
+        </Show>
+        <Show when={q.volume_state}><span>Volume {q.volume_state}</span></Show>
       </div>
 
       <Show when={(d.warning_flags || []).length}>
@@ -101,20 +96,35 @@ export default function IntradayReport(props) {
         </div>
       </Show>
 
-      <div class="report-columns two-col">
-        <Pane title="Execution plan">
+      <section class="execution-plan">
+          <div class="plan-heading">
+            <h3>Execution plan</h3>
+            <Show when={plan}><span class="muted small">P&amp;L per 100 shares</span></Show>
+          </div>
           <Show
-            when={isNum(call.entry_low)}
+            when={plan}
             fallback={
               <div class="no-trade-block">
                 <p class="no-trade">Stand aside (no trade)</p>
                 <p class="muted small">
-                  Directional score advantage is below the 20% threshold. Wait for a confirmed breakout above VWAP or pivot structure.
+                  This report has no confirmed entry or targets.
                 </p>
               </div>
             }
           >
-            <PriceLadder call={call} ltp={q.ltp} />
+            <PriceLadder
+              label="Intraday price levels"
+              entry={entry}
+              entryNote={isNum(call.entry_low) && isNum(call.entry_high)
+                ? short ? `Zone to ${num(call.entry_high)}` : `Zone from ${num(call.entry_low)}` : ""}
+              stop={call.stop_loss}
+              stopNote={`${num(call.risk_pts)} pts · ${rupees(call.sl_pnl_per_100)}`}
+              targets={targets}
+              ltp={q.ltp}
+              lastNote={`${pct(q.chg_pct)} from open`}
+            />
+            <details class="plan-details">
+              <summary>Entry distances and target P&amp;L</summary>
             <Kv
               rows={[
                 ["Entry zone", `${num(call.entry_low)} to ${num(call.entry_high)}`],
@@ -133,7 +143,8 @@ export default function IntradayReport(props) {
                 ],
               ]}
             />
-            <table>
+            <div class="table-scroll">
+            <table aria-label="Target prices and P&L">
               <thead>
                 <tr>
                   <th>Target</th>
@@ -149,7 +160,7 @@ export default function IntradayReport(props) {
                     <tr>
                       <td>T{index() + 1}</td>
                       <td>{num(target.price)}</td>
-                      <td>+{num(target.pts)}</td>
+                      <td>{isNum(target.pts) ? `${short ? "-" : "+"}${num(target.pts)}` : "-"}</td>
                       <td>{isNum(target.rr) ? `1:${target.rr.toFixed(2)}` : "-"}</td>
                       <td class={target.pnl_per_100 >= 0 ? "up" : "down"}>
                         {rupees(target.pnl_per_100)}
@@ -159,33 +170,35 @@ export default function IntradayReport(props) {
                 </For>
               </tbody>
             </table>
+            </div>
             <p class="footnote">Stop-loss impact: {rupees(call.sl_pnl_per_100)} per 100 shares</p>
+            </details>
           </Show>
-        </Pane>
+      </section>
 
-        <Pane title="Weighted signal breakdown">
-          <div class="scorebar" role="img" aria-label={`Bull ${score.bull} vs Bear ${score.bear}`}>
-            <div class="bull" style={{ width: `${(score.bull / total) * 100}%` }} />
-            <div class="bear" style={{ width: `${(score.bear / total) * 100}%` }} />
-          </div>
-          <div class="score-text">
-            Bull {score.bull} pts ({score.bull_count}) vs Bear {score.bear} pts ({score.bear_count})
-          </div>
-          <ul class="signals">
-            <For each={d.signals || []}>
-              {(signal) => (
-                <li class={signal.side}>
-                  <span>
-                    {signal.label}
-                    {signal.volume ? ` [vol ${signal.volume}]` : ""}
-                  </span>
-                  <span class="muted">w {signal.weight}</span>
-                </li>
-              )}
-            </For>
-          </ul>
-        </Pane>
-      </div>
+      <section class="signal-breakdown">
+        <h3>Weighted signal breakdown</h3>
+        <div class="report-columns two-col">
+          <For each={short ? ["bear", "bull"] : ["bull", "bear"]}>
+            {(side, index) => (
+              <div class="report-pane">
+                <h4>{plan ? (index() === 0 ? "For the call" : "Against the call") : (side === "bull" ? "Bullish" : "Bearish")}
+                  {` · ${score[side] ?? 0} ${side} ${score[side] === 1 ? "point" : "points"} (${score[`${side}_count`] ?? 0})`}</h4>
+                <ul class="signals">
+                  <For each={(d.signals || []).filter((signal) => signal.side === side)}>
+                    {(signal) => (
+                      <li>
+                        <span>{signal.label}{signal.volume ? ` [vol ${signal.volume}]` : ""}</span>
+                        <span>{signal.weight}</span>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </div>
+            )}
+          </For>
+        </div>
+      </section>
 
       <div class="report-columns three-col">
         <Pane title="Session quote">
@@ -305,6 +318,7 @@ export default function IntradayReport(props) {
         </Pane>
 
         <Pane title="Last 8 five-minute candles">
+          <div class="table-scroll">
           <table>
             <thead>
               <tr>
@@ -333,6 +347,7 @@ export default function IntradayReport(props) {
               </For>
             </tbody>
           </table>
+          </div>
         </Pane>
       </div>
     </>

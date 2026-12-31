@@ -8,12 +8,9 @@ export default function AgentPromptPanel(props) {
   const [collapsed, setCollapsed] = createSignal(readStoredValue(CHAT_COLLAPSED_STORAGE) !== "0");
   const [copyStatus, setCopyStatus] = createSignal("");
   const [copiedMessageId, setCopiedMessageId] = createSignal("");
-  const [editablePrompt, setEditablePrompt] = createSignal("");
   let chatMessagesElement;
 
-  const prompt = createMemo(() => state.gemini.buildStockPrompt());
-
-  createEffect(() => setEditablePrompt(prompt()));
+  const prompt = createMemo(() => collapsed() ? "" : state.gemini.buildStockPrompt());
 
   createEffect(() => {
     const messages = state.gemini.activeChat()?.messages || [];
@@ -34,7 +31,7 @@ export default function AgentPromptPanel(props) {
   );
 
   const estimatedPromptTokens = createMemo(() =>
-    Math.max(1, Math.ceil(editablePrompt().length / 4)),
+    Math.max(1, Math.ceil(prompt().length / 4)),
   );
   const inputLimit = createMemo(() => selectedGeminiModel()?.inputTokenLimit || 0);
   const contextRemaining = createMemo(() => {
@@ -50,7 +47,7 @@ export default function AgentPromptPanel(props) {
 
   async function copyPrompt() {
     try {
-      await navigator.clipboard.writeText(editablePrompt());
+      await navigator.clipboard.writeText(prompt());
       setCopyStatus("Copied");
       window.setTimeout(() => setCopyStatus(""), 1800);
     } catch {
@@ -104,7 +101,7 @@ export default function AgentPromptPanel(props) {
         <div>
           <h2 id="agentPromptTitle">Gemini review</h2>
           <p class="panel-subcopy">
-            {state.hasActiveOutput() ? `Reviews ${state.gemini.contextSymbol()} ${state.gemini.contextType()}` : "Run a report to start a review."}
+            {state.hasActiveOutput() ? `Reviews ${state.gemini.contextSymbol() || "market"} ${state.gemini.contextType()}` : "Run a report to start a review."}
           </p>
         </div>
         <div class="ai-panel-actions">
@@ -120,6 +117,7 @@ export default function AgentPromptPanel(props) {
             <button
               class="button secondary-button copy-button"
               type="button"
+              disabled={!state.hasActiveOutput()}
               onClick={copyPrompt}
             >
               {copyStatus() || "Copy prompt JSON"}

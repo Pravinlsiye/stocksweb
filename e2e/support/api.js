@@ -35,7 +35,8 @@ function createScannerData() {
       chg_1m_pct: 0.3,
       chg_5m_rs: 7.5,
       chg_rs: 12.5 - index,
-      chg_pct: 1.25 - index * 0.05,
+      chg_pct: (12.5 - index) / (ltp - 12.5 + index) * 100,
+      prev_close: ltp - 12.5 + index,
       open: ltp - 12.5,
       low: ltp - 18,
       high: ltp + 8,
@@ -47,25 +48,24 @@ function createScannerData() {
       window_max_down_rs: -2.0,
       window_bars_used: 5,
       call: {
-        action: "ENTER LONG",
+        action: index === 1 ? "SELL SHORT" : "BUY LONG",
         actionable: true,
         confidence: 74,
         entry: ltp,
-        stop_loss: ltp - 12,
-        target_1: ltp + 20,
-        reason: "Momentum above VWAP",
+        stop_loss: index === 1 ? ltp + 12 : ltp - 12,
+        target_1: index === 1 ? ltp - 20 : ltp + 20,
+        rr_t1: 1.67,
+        reason: ["Momentum above VWAP", "Reversal at resistance", "Breakout above session high"][index] || "Volume above average",
       },
     };
   });
   return {
+    kind: "scanner",
+    generated_at: "2026-12-14T10:15:05+05:30",
     market_open: true,
     total_candidates: items.length,
     items,
-    top_picks: items.slice(0, 3).map((item) => ({
-      ...item,
-      chg_1m_rs: item.chg_1m_rs,
-      call: item.call,
-    })),
+    top_picks: items.slice(0, 3),
   };
 }
 
@@ -80,19 +80,23 @@ function createScannerPreferences() {
   };
 }
 
-function monitorReport(payload) {
+export function monitorReport(payload) {
   const symbol = payload.symbol;
   const position = payload.position;
   return {
+    kind: "monitor",
     symbol,
+    generated_at: "2026-12-14T10:15:05+05:30",
     session_date: "2026-12-14",
     last_bar_time: "10:15",
     granularity: "1m",
     market_open: true,
+    data_source: "live",
     feed_status: "LIVE",
     lag_seconds: 2,
     micro: {
       ltp: 1500.5,
+      open: 1494.5,
       chg_pct: 0.4,
       low: 1488,
       high: 1512,
@@ -112,6 +116,11 @@ function monitorReport(payload) {
       ema21: 1496,
       macd_slope: "ACCELERATING_UP",
     },
+    tape: [1494.5, 1496, 1498, 1496.5, 1497.5, 1499, 1498, 1501, 1503, 1500, 1502, 1503, 1507, 1505, 1504, 1500.5]
+      .map((close, i) => ({
+        time: `10:${String(i).padStart(2, "0")}`, close, volume: 12000 + i * 320,
+        vwap: 1495 + i * 0.2, ema9: 1495 + i * 0.45,
+      })),
     levels: {
       box_15m_low: 1490,
       box_15m_high: 1510,
@@ -137,12 +146,16 @@ function monitorReport(payload) {
       side: "LONG",
       trigger_condition: "Hold above VWAP",
       trigger_price: 1502,
+      entry_zone: [1499, 1502],
       stop_loss: 1488,
-      risk_pts: 12.5,
+      risk_pts: 14,
       scalp_target_1: 1520,
       runner_target_2: 1535,
       p_target_first: 61,
       p_stop_first: 39,
+      net_rr_t1: 1.21,
+      net_ev_total: 360,
+      net_ev_per_share: 3.60,
       quantity: 100,
       est_roundtrip_cost: 72,
       cost_pct_of_risk: 24,
@@ -150,7 +163,10 @@ function monitorReport(payload) {
     },
     position_advisor: position
       ? {
-          ...position,
+          side: position.side,
+          quantity: position.quantity,
+          entry_price: position.entry_price,
+          initial_sl: position.initial_sl || (position.side === "LONG" ? position.entry_price - 10 : position.entry_price + 10),
           exit_action: "HOLD",
           net_pnl: 125,
           pnl_pct: 0.8,
@@ -174,8 +190,13 @@ export function createApiState() {
     scannerSchemaVersion: 1,
     rejectKey: false,
     analyzeStatus: 200,
+    analyzeGate: null,
+    analyzeRequests: [],
+    jobResult,
     analyzeDetail: "Analysis service unavailable.",
     newsStatus: 200,
+    newsGate: null,
+    newsRequests: [],
     newsDetail: "News unavailable.",
     newsSources: {
       google_news: { count: 1, error: null },
@@ -187,7 +208,7 @@ export function createApiState() {
           title: `${symbol} plant walkthrough`,
           url: `https://finance.example/${encodeURIComponent(symbol)}/story`,
           source: "Yahoo Finance",
-          published_at: "2026-12-14T05:00+00:00",
+          published_at: "2026-12-14T04:30+00:00",
         },
         {
           title: `${symbol} order win`,
@@ -207,22 +228,26 @@ export function createApiState() {
     scannerPreferencesStatus: 404,
     scannerPreferencesDetail: "not found",
     scannerPreferences: createScannerPreferences(),
+    preferenceWrites: [],
     monitorStatus: 200,
     monitorDetail: "Monitor unavailable.",
     monitorGate: null,
     monitorRequests: [],
+    monitorReport,
     geminiStatus: 200,
     geminiDetail: "Gemini unavailable.",
     geminiAnswer: "The active report is internally consistent.",
     geminiCalls: [],
     addStatus: 200,
+    refreshGate: null,
   };
 }
 
-function jobResult(type, symbol) {
+export function jobResult(type, symbol) {
   const data = {
     kind: type,
     symbol,
+    generated_at: "2026-12-14T10:15:05+05:30",
     session_date: "2026-12-14",
     bias: "BULLISH",
     setup_quality: "Strong",
@@ -241,7 +266,8 @@ function jobResult(type, symbol) {
     data.call = {
       direction: "LONG",
       entry_low: 1498,
-      entry_high: 1503,
+      entry_high: 1500.5,
+      reference_entry: 1500.5,
       stop_loss: 1488,
       risk_pts: 12.5,
       entry_distance_pts: 0,
@@ -252,20 +278,27 @@ function jobResult(type, symbol) {
       targets: [
         { price: 1520, pts: 19.5, rr: 1.56, pnl_per_100: 1950 },
         { price: 1535, pts: 34.5, rr: 2.76, pnl_per_100: 3450 },
+        { price: 1545, pts: 44.5, rr: 3.56, pnl_per_100: 4450 },
       ],
       setup_quality: "Strong",
       risk_level: "Moderate",
     };
     data.quote = {
-      ...data.quote, open: 1490, high: 1512, low: 1488, vwap: 1498, above_vwap: true,
+      ...data.quote, open: 1482, high: 1512, low: 1480, vwap: 1498, above_vwap: true,
       atr: 4.8, volume: 180000, last_bar_volume: 18000, avg_bar_volume: 12000,
     };
     data.indicators = {
       ema9: 1499, ema21: 1496, ema50: 1492, ema200_daily: 1450, rsi14: 61,
-      macd: 1.5, macd_signal: 1.2, macd_hist: 0.3, supertrend: "BULL",
+      macd: 1.5, macd_signal: 1.2, macd_hist: 0.3, supertrend: "BULLISH",
       bb: { lower: 1488, upper: 1508, position_pct: 62.5 },
     };
     data.pivots = { R2: 1520, R1: 1510, P: 1500, S1: 1490, S2: 1480 };
+    data.pattern = {
+      day: "Monday", pattern_dow: "Monday", current_slot: "10:15", current_bias: "BULLISH",
+      historical_sessions: 42, cum_at_slot: 0.45, buy_zone_count: 2, sell_zone_count: 1,
+      path: { "09:15": 0, "09:45": 0.22, "10:15": 0.45 },
+      today_path: { "09:15": 0, "09:45": 0.8, "10:15": 1.25 },
+    };
     data.signals = [
       { side: "bull", label: "Price above VWAP", weight: 1 },
       { side: "bull", label: "EMA 9 above EMA 21", weight: 1 },
@@ -367,13 +400,21 @@ function jobResult(type, symbol) {
       "Bull is a higher next close, fall is a lower next close, and hold is an unchanged close.",
     ];
   }
+  const primary = { script: type === "intraday" ? "intraday_call.py" : `${type}.py`, exit_code: 0, data };
+  const results = [primary];
+  if (type === "intraday" || type === "predict") {
+    const weekday = jobResult("pattern", symbol).results[0];
+    weekday.data.day = type === "intraday" ? "Monday" : "Tuesday";
+    if (type === "intraday") results.unshift(weekday);
+    else results.push(weekday);
+  }
   return {
     id: `job-${type}-${symbol}`,
     status: "succeeded",
     type,
     symbol,
     error: "",
-    results: [{ script: `${type}.py`, exit_code: 0, data }],
+    results,
   };
 }
 
@@ -446,7 +487,9 @@ export async function installApi(page, api) {
       return json(route, 200, api.symbols);
     }
     if (path === "/stocks" && method === "GET") {
-      return json(route, 200, api.symbols.map((symbol) => ({ symbol, last_bar: "2026-12-14 15:25" })));
+      return json(route, 200, api.symbols.map((symbol) => ({
+        symbol, last_bar: symbol === "HDFCBANK" ? "2026-12-10 15:25" : "2026-12-11 15:25",
+      })));
     }
     if (path === "/stocks" && method === "POST") {
       const body = request.postDataJSON();
@@ -467,6 +510,7 @@ export async function installApi(page, api) {
     }
     if (path.startsWith("/stocks/") && path.endsWith("/refresh") && method === "POST") {
       const symbol = path.split("/")[2];
+      if (api.refreshGate) await api.refreshGate;
       return json(route, 200, {
         id: "job-sync-one",
         status: "succeeded",
@@ -484,12 +528,14 @@ export async function installApi(page, api) {
       });
     }
     if (path === "/scanner" && method === "POST") {
+      const body = request.postDataJSON();
+      api.scannerRequests.push(body);
+      const report = { ...api.scannerData, category: body.category, universe: body.universe, filters: body };
       if (api.scannerGate) await api.scannerGate;
       if (api.scannerStatus >= 400) {
         return json(route, api.scannerStatus, { detail: api.scannerDetail });
       }
-      api.scannerRequests.push(request.postDataJSON());
-      return json(route, 200, api.scannerData);
+      return json(route, 200, report);
     }
     if (path === "/scanner/preferences" && method === "GET") {
       if (api.scannerPreferencesStatus >= 400) {
@@ -499,8 +545,9 @@ export async function installApi(page, api) {
     }
     if (path === "/scanner/preferences/last" && method === "PUT") {
       const body = request.postDataJSON();
+      api.preferenceWrites.push(body);
       api.scannerPreferences.last = body.filters;
-      api.scannerPreferences.active_view_id = body.active_view_id;
+      if (body.active_view_id != null) api.scannerPreferences.active_view_id = body.active_view_id || null;
       return json(route, 200, api.scannerPreferences);
     }
     if (path === "/scanner/preferences/defaults" && method === "PUT") {
@@ -541,7 +588,7 @@ export async function installApi(page, api) {
     }
     if (path === "/jobs" && method === "POST") {
       const body = request.postDataJSON();
-      const job = jobResult(body.type || "intraday", body.symbol);
+      const job = api.jobResult(body.type || "intraday", body.symbol);
       api.jobs = [job, ...api.jobs.filter((item) => item.id !== job.id)];
       return json(route, 202, { id: job.id, status: "queued" });
     }
@@ -552,15 +599,24 @@ export async function installApi(page, api) {
     }
     if (path.startsWith("/jobs/") && method === "DELETE") {
       const id = path.slice("/jobs/".length);
+      const job = api.jobs.find((item) => item.id === id);
+      if (!job) return json(route, 404, { detail: "missing job" });
+      if (job.status === "queued") {
+        job.status = "failed";
+        job.error = "cancelled by user";
+        return json(route, 200, job);
+      }
       api.jobs = api.jobs.filter((job) => job.id !== id);
-      return json(route, 200, { ok: true });
+      return json(route, 200, job);
     }
     if (path === "/analyze" && method === "POST") {
+      const body = request.postDataJSON();
+      api.analyzeRequests.push(body);
+      if (api.analyzeGate) await api.analyzeGate;
       if (api.analyzeStatus >= 400) {
         return json(route, api.analyzeStatus, { detail: api.analyzeDetail });
       }
-      const body = request.postDataJSON();
-      return json(route, 200, jobResult(body.type || "intraday", body.symbol));
+      return json(route, 200, api.jobResult(body.type || "intraday", body.symbol));
     }
     if (path === "/monitor" && method === "POST") {
       const body = request.postDataJSON();
@@ -569,7 +625,7 @@ export async function installApi(page, api) {
       if (api.monitorStatus >= 400) {
         return json(route, api.monitorStatus, { detail: api.monitorDetail });
       }
-      return json(route, 200, monitorReport(body));
+      return json(route, 200, api.monitorReport(body));
     }
     if (path === "/refresh" && method === "POST") {
       const finished = {
@@ -593,19 +649,18 @@ export async function installApi(page, api) {
       return json(route, 202, { id: finished.id, status: "queued" });
     }
     if (path.startsWith("/news/") && method === "GET") {
+      const symbol = path.slice("/news/".length);
+      api.newsRequests.push(symbol);
+      if (api.newsGate) await api.newsGate;
       if (api.newsStatus >= 400) {
         return json(route, api.newsStatus, { detail: api.newsDetail });
       }
-      const symbol = path.slice("/news/".length);
       return json(route, 200, {
         symbol,
         generated_at: "2026-12-14T05:01:00Z",
         items: api.newsItemsFor(symbol),
         sources: api.newsSources,
       });
-    }
-    if (path === "/scanner/preferences" && method === "GET") {
-      return json(route, 404, { detail: "not found" });
     }
     return json(route, 404, { detail: `unmocked ${method} ${path}` });
   });

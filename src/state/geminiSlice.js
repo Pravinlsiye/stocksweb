@@ -297,7 +297,7 @@ export function createGeminiSlice(deps) {
     }
   }
 
-  async function runGeminiPrompt(prompt, history = []) {
+  async function runGeminiPrompt(prompt, history = [], newsSymbol = "") {
     const normalizedKey = geminiKey().trim();
     if (!hasActiveOutput()) {
       setGeminiStatus("Run a stock analysis or live monitor before asking Gemini.");
@@ -327,6 +327,17 @@ export function createGeminiSlice(deps) {
     setGeminiStatus(`Generating with ${activeModel}...`);
     setGeminiStatusTone("");
     try {
+      if (newsSymbol) {
+        try {
+          const news = await fetchNews(newsSymbol);
+          prompt = `${prompt}\n\n${buildNewsPromptBlock(news)}`;
+        } catch (error) {
+          if (error.name === "AbortError") return false;
+          setGeminiStatus(`News lookup failed: ${error.message}`);
+          setGeminiStatusTone("bad");
+          return false;
+        }
+      }
       let response;
       try {
         response = await generateGeminiContent(
@@ -418,6 +429,7 @@ export function createGeminiSlice(deps) {
   }
 
   async function sendChatMessage() {
+    if (geminiGenerating()) return false;
     const message = chatInput().trim();
     if (!message) {
       setGeminiStatus("Enter a message.");
@@ -436,14 +448,16 @@ export function createGeminiSlice(deps) {
       chat = activeChat();
     }
 
-    const snapshotsBeforeSend = chats();
     const context = `${contextType()}:${contextSymbol()}`;
-    const hasAssistantReply = chat.context === context && chat.messages.some((item) => item.role === "assistant");
-    const reportPrompt = hasAssistantReply ? "" : buildStockPrompt();
+    const history = chat.messages.filter((item) => (item.context || chat.context) === context);
+    const hasAssistantReply = history.some((item) => item.role === "assistant");
+    const newsSymbol = hasAssistantReply ? "" : contextSymbol();
+    const prompt = `${buildStockPrompt()}\n\nUser question:\n${message}`;
     const now = new Date().toISOString();
     const userMessage = {
       id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`,
       role: "user",
+      context,
       text: message,
       createdAt: now,
     };
@@ -460,35 +474,17 @@ export function createGeminiSlice(deps) {
     );
     persistChats(withUser);
 
-    const history = chat.messages.map((item) => ({
-      role: item.role,
-      text: item.text,
-    }));
-    let newsSection = "";
-    const activeSymbol = contextSymbol().trim().toUpperCase();
-    if (!hasAssistantReply && activeSymbol) {
-      try {
-        newsSection = `${buildNewsPromptBlock(await fetchNews(activeSymbol))}\n\n`;
-      } catch (error) {
-        persistChats(snapshotsBeforeSend);
-        setGeminiStatus(`News lookup failed: ${error.message}`);
-        setGeminiStatusTone("bad");
-        return false;
-      }
-    }
-    const prompt = !hasAssistantReply
-      ? `${reportPrompt}\n\n${newsSection}User question:\n${message}`
-      : message;
-
-    const result = await runGeminiPrompt(prompt, history);
+    const result = await runGeminiPrompt(prompt, history, newsSymbol);
     if (!result) {
-      persistChats(snapshotsBeforeSend);
+      deleteMessage(chat.id, userMessage.id);
+      if (activeChatId() === chat.id && !chatInput()) setChatInput(message);
       return false;
     }
 
     const assistantMessage = {
       id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`,
       role: "assistant",
+      context,
       text: result.answer,
       sources: result.sources,
       usage: result.usage,
@@ -504,7 +500,7 @@ export function createGeminiSlice(deps) {
         : item,
     );
     persistChats(withAssistant);
-    setChatInput("");
+    if (activeChatId() === chat.id && chatInput().trim() === message) setChatInput("");
     return true;
   }
 

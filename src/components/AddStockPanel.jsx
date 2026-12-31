@@ -29,7 +29,7 @@ export default function AddStockPanel(props) {
     <dialog class="settings-dialog" aria-labelledby="watch-title"
       ref={(el) => { dialog = el; props.onReady(el); }}
       onClose={() => { setQuery(""); setBehindOnly(false); }}>
-      <section class="watchlist-panel">
+      <section class="watchlist-panel settings-sheet">
       <header class="settings-header">
         <h2 id="watch-title">Watchlist ({state.symbols().length})</h2>
         <button class="close-button" type="button" onClick={() => dialog.close()}>Close</button>
@@ -38,7 +38,7 @@ export default function AddStockPanel(props) {
       <label class="field">Filter symbols
         <input autofocus type="search" value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />
       </label>
-      <label><input type="checkbox" checked={behindOnly()} onChange={(e) => setBehindOnly(e.currentTarget.checked)} /> Behind latest CSV bar only</label>
+      <label class="watchlist-behind"><input type="checkbox" checked={behindOnly()} onChange={(e) => setBehindOnly(e.currentTarget.checked)} /> Behind latest CSV bar only</label>
       <div class="watchlist-actions">
         <Show when={selectedSymbol() && state.symbols().includes(selectedSymbol())}>
           <button
@@ -60,7 +60,9 @@ export default function AddStockPanel(props) {
         </button>
       </div>
 
-      <div class="hint" role="status">{state.runHint()}</div>
+      <Show when={state.syncNotice()}>
+        {(notice) => <div class={`hint ${notice().tone}`} role="status">{notice().text}</div>}
+      </Show>
       <p class="watchlist-note">5-minute data · latest CSV bar</p>
       <div class="watchlist-list" role="group" aria-label="Watchlist tickers">
         <Show
@@ -91,7 +93,7 @@ export default function AddStockPanel(props) {
         <div class="field">
           <label for="newSymbol">NSE ticker</label>
           <input
-            id="newSymbol" aria-describedby="add-hint"
+            id="newSymbol" aria-describedby="add-hint" aria-invalid={state.addHintTone() === "bad"}
             value={state.newSymbol()}
             onInput={(event) => state.setNewSymbol(event.currentTarget.value.toUpperCase())}
             placeholder="NYKAA"
