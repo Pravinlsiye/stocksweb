@@ -22,7 +22,7 @@
 
 .activity-dialog[open],
 .settings-dialog[open] {
-  animation: sheet-enter 180ms var(--ease-out);
+  animation: sheet-enter 160ms var(--ease-out);
 }
 
 .activity-dialog::backdrop,
@@ -33,11 +33,11 @@
 @keyframes sheet-enter {
   from {
     opacity: 0;
-    transform: translateX(10px) scale(0.98);
+    transform: translateX(8px);
   }
   to {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: translateX(0);
   }
 }
 
@@ -48,10 +48,9 @@
 }
 
 .settings-sheet {
-  min-height: 100%;
   max-height: calc(100dvh - 34px);
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   background: var(--surface-1);
 }
 
@@ -139,7 +138,7 @@
   border-radius: var(--radius-sm);
   color: var(--muted);
   background: var(--surface-2);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: color 140ms var(--ease-out), border-color 140ms var(--ease-out), transform 140ms var(--ease-out);
@@ -150,8 +149,8 @@
   align-items: center;
   gap: 7px;
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .job-status-dot {
@@ -169,6 +168,8 @@
 
 .job-main {
   display: flex;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   align-items: baseline;
   gap: 8px;
   min-width: 0;
@@ -179,13 +180,13 @@
 }
 
 .job-main .muted {
-  font-size: 11px;
-  text-transform: uppercase;
+  font-size: 12px;
+  text-transform: none;
 }
 
 .job-time {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   text-align: right;
@@ -197,26 +198,49 @@
 }
 
 .close-button {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-md);
+  min-width: 56px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
   color: var(--muted);
   background: var(--surface-2);
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 500;
   line-height: 1;
   transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), transform 140ms var(--ease-out);
 }
 
 .settings-content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 16px;
   padding: 18px;
   overflow-y: auto;
 }
 
-.prompt-suffix {
+.settings-section {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-section:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.settings-section h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+textarea.prompt-suffix {
   width: 100%;
   min-height: 150px;
   resize: vertical;
@@ -225,7 +249,7 @@
   padding: 10px 12px;
   color: var(--ink);
   background: var(--surface-input);
-  font: 12px/1.5 "Cascadia Mono", Consolas, monospace;
+  font: 14px/1.5 "Geist Variable", "Segoe UI", sans-serif;
   outline: none;
 }
 
@@ -258,7 +282,7 @@
   box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
-.secret-control input {
+.secret-control input:not([type="checkbox"]) {
   border: 0;
   border-radius: 0;
   box-shadow: none;
@@ -271,15 +295,15 @@
   border-radius: var(--radius-sm);
   color: var(--muted);
   background: var(--surface-2);
-  font-size: 11px;
-  font-weight: 650;
+  font-size: 12px;
+  font-weight: 600;
   transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), transform 140ms var(--ease-out);
 }
 
 .key-note {
   margin: -8px 0 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.45;
 }
 

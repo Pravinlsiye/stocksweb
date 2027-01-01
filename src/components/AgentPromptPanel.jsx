@@ -5,15 +5,12 @@ const CHAT_COLLAPSED_STORAGE = "stocksweb.chatCollapsed";
 
 export default function AgentPromptPanel(props) {
   const state = props.state;
-  const [collapsed, setCollapsed] = createSignal(readStoredValue(CHAT_COLLAPSED_STORAGE) === "1");
+  const [collapsed, setCollapsed] = createSignal(readStoredValue(CHAT_COLLAPSED_STORAGE) !== "0");
   const [copyStatus, setCopyStatus] = createSignal("");
   const [copiedMessageId, setCopiedMessageId] = createSignal("");
-  const [editablePrompt, setEditablePrompt] = createSignal("");
   let chatMessagesElement;
 
-  const prompt = createMemo(() => state.gemini.buildStockPrompt());
-
-  createEffect(() => setEditablePrompt(prompt()));
+  const prompt = createMemo(() => collapsed() ? "" : state.gemini.buildStockPrompt());
 
   createEffect(() => {
     const messages = state.gemini.activeChat()?.messages || [];
@@ -34,7 +31,7 @@ export default function AgentPromptPanel(props) {
   );
 
   const estimatedPromptTokens = createMemo(() =>
-    Math.max(1, Math.ceil(editablePrompt().length / 4)),
+    Math.max(1, Math.ceil(prompt().length / 4)),
   );
   const inputLimit = createMemo(() => selectedGeminiModel()?.inputTokenLimit || 0);
   const contextRemaining = createMemo(() => {
@@ -50,7 +47,7 @@ export default function AgentPromptPanel(props) {
 
   async function copyPrompt() {
     try {
-      await navigator.clipboard.writeText(editablePrompt());
+      await navigator.clipboard.writeText(prompt());
       setCopyStatus("Copied");
       window.setTimeout(() => setCopyStatus(""), 1800);
     } catch {
@@ -95,17 +92,17 @@ export default function AgentPromptPanel(props) {
   function toggleCollapsed() {
     const next = !collapsed();
     setCollapsed(next);
-    writeStoredValue(CHAT_COLLAPSED_STORAGE, next ? "1" : "");
+    writeStoredValue(CHAT_COLLAPSED_STORAGE, next ? "1" : "0");
   }
 
   return (
     <section class={`ai-panel agent-prompt-panel ${collapsed() ? "collapsed" : ""}`} aria-labelledby="agentPromptTitle">
       <div class="ai-panel-head">
         <div>
-          <h2 id="agentPromptTitle">Evidence review chat</h2>
-          <Show when={!collapsed()}>
-            <p class="panel-subcopy">Ask Gemini to review the active report (no live web search).</p>
-          </Show>
+          <h2 id="agentPromptTitle">Gemini review</h2>
+          <p class="panel-subcopy">
+            {state.hasActiveOutput() ? `Reviews ${state.gemini.contextSymbol() || "market"} ${state.gemini.contextType()}` : "Run a report to start a review."}
+          </p>
         </div>
         <div class="ai-panel-actions">
           <button
@@ -120,6 +117,7 @@ export default function AgentPromptPanel(props) {
             <button
               class="button secondary-button copy-button"
               type="button"
+              disabled={!state.hasActiveOutput()}
               onClick={copyPrompt}
             >
               {copyStatus() || "Copy prompt JSON"}
@@ -185,8 +183,8 @@ export default function AgentPromptPanel(props) {
                 {state.gemini.activeChat() ? state.gemini.activeChat().title : "New review thread"}
               </strong>
               <div class="chat-context-chips">
-                <span>{state.symbol() || "No symbol"}</span>
-                <span>{state.analysisType() || "No mode"}</span>
+                <span>{state.gemini.contextSymbol() || "Market"}</span>
+                <span>{state.gemini.contextType()}</span>
               </div>
             </div>
             <Show when={state.gemini.activeChat()}>
@@ -315,6 +313,7 @@ export default function AgentPromptPanel(props) {
             </div>
             <textarea
               rows="3"
+              aria-label="Message Gemini"
               value={state.gemini.chatInput()}
               onKeyDown={handleComposerKeyDown}
               onInput={(event) => state.gemini.setChatInput(event.currentTarget.value)}
@@ -326,7 +325,7 @@ export default function AgentPromptPanel(props) {
               disabled={!state.gemini.geminiKey().trim()}
             />
             <div class="chat-composer-actions">
-              <span class={`hint ${state.gemini.geminiStatusTone()}`}>{state.gemini.geminiStatus()}</span>
+              <span role="status" class={`hint ${state.gemini.geminiStatusTone()}`}>{state.gemini.geminiStatus()}</span>
               <button
                 class="button primary-button"
                 type="submit"

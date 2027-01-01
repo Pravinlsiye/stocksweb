@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { createRoot } from "solid-js";
 import { getStocksApiBaseUrl } from "../src/api/stocksClient.js";
@@ -303,7 +304,7 @@ test("scanner mode runs without a stock symbol, aborts stale tab scans, and hand
       // Rapidly switch category to losers while burst_1m is still in flight
       state.scanner.selectScannerCategory("losers");
       if (resolveBurstScan) resolveBurstScan();
-      await new Promise((r) => setTimeout(r, 15));
+      await setImmediate();
 
       assert.equal(abortedBurstScan, true);
       assert.equal(state.scanner.scannerData()?.category, "losers");
@@ -312,7 +313,7 @@ test("scanner mode runs without a stock symbol, aborts stale tab scans, and hand
 
       // 1-click handoff of unlisted NSE stock (KSHINTL) into 1-minute monitor
       state.openSymbolFromScanner("KSHINTL");
-      await new Promise((r) => setTimeout(r, 15));
+      await setImmediate();
 
       assert.equal(state.analysisType(), "monitor");
       assert.equal(state.symbol(), "KSHINTL");

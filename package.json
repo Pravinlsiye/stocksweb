@@ -12,7 +12,9 @@
     "test:e2e": "playwright test --reporter=list"
   },
   "dependencies": {
-    "solid-js": "^1.9.9"
+    "@fontsource-variable/geist": "^6.0.2",
+    "solid-js": "^1.9.9",
+    "xstate": "^5.33.5"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

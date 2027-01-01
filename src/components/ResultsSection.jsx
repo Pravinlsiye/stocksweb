@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { Match, Show, Switch } from "solid-js";
 import JobReports from "./JobReports";
 import LiveMonitorReport from "./LiveMonitorReport";
 import MarketScannerReport from "./MarketScannerReport";
@@ -35,111 +35,83 @@ function AnalysisSkeleton(props) {
   );
 }
 
+function FeedError(props) {
+  const state = props.state;
+  const lastSuccess = () => props.monitor
+    ? state.monitor.lastMonitorSuccessAt()
+    : state.scanner.lastScannerSuccessAt();
+  return (
+    <div class="monitor-stale-banner" role="alert">
+      <div>
+        <strong>{props.monitor ? "Live refresh failed." : "Scanner refresh failed."}</strong>{" "}
+        {props.error}
+        <Show when={lastSuccess()} fallback=" No snapshot available.">
+          {" "}Data may be stale. Last successful snapshot: {lastSuccess()} IST.
+        </Show>
+        <Show when={props.monitor}> Verify quotes on your broker terminal.</Show>
+      </div>
+      <button type="button" class="button secondary-button compact-button"
+        disabled={state.isRunning()}
+        onClick={() => props.monitor ? state.monitor.refreshMonitorNow() : state.scanner.refreshScannerNow()}>
+        {props.monitor ? "Retry now" : "Retry scan"}
+      </button>
+    </div>
+  );
+}
+
 export default function ResultsSection(props) {
   const state = props.state;
-  const isMonitorMode = () => state.analysisType() === "monitor";
-  const isScannerMode = () => state.analysisType() === "scanner";
-  const isIntradayMode = () => state.analysisType() === "intraday";
-  const reportSymbol = () => {
-    const hit = (state.jobResults() || []).find((result) => result?.data?.symbol);
-    return String(hit?.data?.symbol || state.symbol() || "").trim().toUpperCase();
+  const isMonitor = () => state.analysisType() === "monitor";
+  const isScanner = () => state.analysisType() === "scanner";
+  const newsSymbol = () => {
+    if (isMonitor()) return state.monitor.monitorData()?.symbol;
+    const report = state.primaryReport();
+    return report?.kind === "intraday" ? report.symbol : "";
   };
-  const monitorSymbol = () => String(
-    state.monitor.monitorData()?.symbol || state.symbol() || "",
-  ).trim().toUpperCase();
+  const feedError = () => isMonitor() ? state.monitor.monitorRefreshError()
+    : isScanner() ? state.scanner.scannerRefreshError() : "";
 
   return (
-    <section class="results-section" aria-labelledby="resultsHeading">
-      <div class="section-heading results-heading">
-        <h2 id="resultsHeading">
-          {isScannerMode()
-            ? "NSE market movers & intraday calls"
-            : isMonitorMode()
-              ? "Live stock monitor"
-              : "Analysis output"}
-        </h2>
-        <Show when={state.isRunning() && state.hasActiveOutput()}>
-          <span class="badge run">Updating ({state.runStatus()})</span>
+    <section
+      class="results-section"
+      classList={{ "with-news": Boolean(newsSymbol()) }}
+      id="mode-panel"
+      role="tabpanel"
+      aria-labelledby={`mode-${state.analysisType()}`}
+      tabIndex={0}
+    >
+      <div class="reports-stack">
+        <Show when={feedError()}>
+          <FeedError state={state} monitor={isMonitor()} error={feedError()} />
         </Show>
+        <Switch>
+          <Match when={isScanner()}><MarketScannerReport state={state} /></Match>
+          <Match when={state.isRunning() && !state.hasActiveOutput()}>
+            <AnalysisSkeleton status={isMonitor() ? "Updating monitor..." : state.runStatus()} />
+          </Match>
+          <Match when={isMonitor() && state.monitor.monitorData()}>
+            <LiveMonitorReport state={state} />
+          </Match>
+          <Match when={state.jobResults().length || state.jobError()}>
+            <Show when={state.isRunning()}><span class="badge run">{state.runStatus()}</span></Show>
+            <JobReports results={state.jobResults()} error={state.jobError()} />
+          </Match>
+          <Match when={!feedError()}>
+            <div class="results-empty">
+              <h2>{isMonitor() ? "Live monitor is idle" : "No report loaded yet"}</h2>
+              <p class="empty-copy">
+                {isMonitor()
+                  ? "Choose a ticker and start the monitor to track price, risk, and exit changes."
+                  : "Run analysis for the selected ticker or choose a recent symbol to open its report."}
+              </p>
+            </div>
+          </Match>
+        </Switch>
       </div>
-
-      <Show
-        when={!isScannerMode()}
-        fallback={<MarketScannerReport state={state} />}
-      >
-        <Show
-          when={!state.isRunning() || state.hasActiveOutput()}
-          fallback={<AnalysisSkeleton status={state.runStatus()} />}
-        >
-          <Show
-            when={
-              isMonitorMode()
-                ? Boolean(state.monitor.monitorData())
-                : Boolean(state.jobResults().length || state.jobError())
-            }
-            fallback={
-              <div class="results-empty">
-                <div class="empty-state">
-                  <p class="empty-title">
-                    {isMonitorMode() ? "Live monitor is idle" : "No report loaded yet"}
-                  </p>
-                  <p class="empty-copy">
-                    {isMonitorMode()
-                      ? "Pick an NSE symbol and start the 1-minute monitor for 5-15m horizon forecasts, Entry Radar, and live Exit tracking."
-                      : "Choose an NSE symbol above and run an intraday call, a next-session view, or the beta next-bar prediction."}
-                  </p>
-                  <Show when={state.quickSymbols().length}>
-                    <div class="empty-quick-actions">
-                      <For each={state.quickSymbols().slice(0, 4)}>
-                        {(sym) => (
-                          <button
-                            type="button"
-                            class="symbol-chip"
-                            onClick={() => {
-                              state.setSymbol(sym);
-                              void state.runAnalysis();
-                            }}
-                          >
-                            {isMonitorMode() ? `Monitor ${sym}` : `Analyze ${sym}`}
-                          </button>
-                        )}
-                      </For>
-                    </div>
-                  </Show>
-                </div>
-              </div>
-            }
-          >
-            <Show
-              when={isMonitorMode()}
-              fallback={
-                <Show
-                  when={isIntradayMode()}
-                  fallback={
-                    <div class="reports-stack">
-                      <JobReports results={state.jobResults()} error={state.jobError()} />
-                    </div>
-                  }
-                >
-                  <div class="insight-layout">
-                    <div class="reports-stack">
-                      <JobReports results={state.jobResults()} error={state.jobError()} />
-                    </div>
-                    <NewsColumn state={state} symbol={reportSymbol()} />
-                  </div>
-                </Show>
-              }
-            >
-              <div class="insight-layout">
-                <LiveMonitorReport state={state} />
-                <NewsColumn state={state} symbol={monitorSymbol()} />
-              </div>
-            </Show>
-          </Show>
-        </Show>
-      </Show>
-
-      <AgentPromptPanel state={state} />
+      <div class="report-extras">
+        <Show when={newsSymbol()}><NewsColumn state={state} symbol={newsSymbol()} /></Show>
+        <AgentPromptPanel state={state} />
+      </div>
     </section>
   );
 }

@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { apiFiltersToUi, uiFiltersToApi } from "../api/scannerFilterApi.js";
 import { apiRequest } from "../api/stocksClient.js";
+import { createLivePolling } from "./livePolling.js";
 import {
   DEFAULT_SCANNER_INTERVAL_SEC,
   SCANNER_FILTERS_STORAGE,
@@ -25,112 +26,80 @@ const VALID_CATEGORIES = new Set([
   "active_volume",
 ]);
 
-const VALID_PAGE_SIZES = new Set([10, 15, 25, 50]);
-
 const DEFAULT_FILTERS = DEFAULT_SCANNER_FILTERS;
 
 function normalizeInitialFilters() {
   return normalizeScannerFilters(readJsonObject(SCANNER_FILTERS_STORAGE));
 }
 
-function parseOptionalPositive(raw) {
-  if (raw === "" || raw === null || raw === undefined) return null;
-  const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
-
-function parseOptionalNonNeg(raw) {
-  if (raw === "" || raw === null || raw === undefined) return null;
-  const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 ? n : null;
-}
-
 export function createScannerSlice(deps) {
   const {
     key,
+    connected,
+    sessionSignal,
     analysisType,
-    setAnalysisType,
-    setIsRunning,
-    setRunStatus,
-    setRunStatusTone,
     setRunHint,
     setRunHintTone,
-    setJobError,
   } = deps;
 
-  const [scannerData, setScannerData] = createSignal(null);
   const [scannerFilters, setScannerFiltersSignal] = createSignal(normalizeInitialFilters());
-  const [scannerIntervalSec, setScannerIntervalSecSignal] = createSignal(DEFAULT_SCANNER_INTERVAL_SEC);
-  const [scannerPausedReason, setScannerPausedReason] = createSignal("");
-  const [scannerRefreshError, setScannerRefreshError] = createSignal("");
-  const [lastScannerSuccessAt, setLastScannerSuccessAt] = createSignal("");
+  const [sortState, setSortState] = createSignal({ field: "default", dir: "desc" });
+  const [currentPage, setCurrentPage] = createSignal(1);
   const [scannerViews, setScannerViews] = createSignal([]);
   const [scannerActiveViewId, setScannerActiveViewId] = createSignal("");
   const [scannerDefaultFilters, setScannerDefaultFilters] = createSignal({ ...DEFAULT_FILTERS });
   const [scannerPreferencesHint, setScannerPreferencesHint] = createSignal("");
   const [scannerPreferencesSupported, setScannerPreferencesSupported] = createSignal(null);
 
-  let scannerTimerId = null;
   let persistLastTimerId = null;
-  let scannerLoopActive = false;
-  let scannerAbortController = null;
-  let scannerRequestSeq = 0;
-
-  function clearScannerTimer() {
-    if (scannerTimerId !== null) {
-      globalThis.clearTimeout(scannerTimerId);
-      scannerTimerId = null;
-    }
-  }
-
-  function abortScannerRequest() {
-    if (scannerAbortController) {
-      scannerAbortController.abort();
-      scannerAbortController = null;
-    }
-  }
-
-  function stopScannerLoop() {
-    scannerLoopActive = false;
-    scannerRequestSeq += 1;
-    clearScannerTimer();
-    abortScannerRequest();
-    setScannerPausedReason("");
-  }
+  const poll = createLivePolling({
+    seconds: DEFAULT_SCANNER_INTERVAL_SEC,
+    async request(signal, filters) {
+      const report = await apiRequest(key().trim(), "/scanner", {
+        method: "POST", signal, body: JSON.stringify({ ...filters, page_size: scannerFilters().pageSize }),
+      });
+      if (!Array.isArray(report?.items)) throw new Error("Invalid movers response.");
+      return report;
+    },
+  });
 
   function resetScannerData() {
-    stopScannerLoop();
-    setScannerData(null);
-    setScannerRefreshError("");
-    setLastScannerSuccessAt("");
+    poll.reset();
+    setSortState({ field: "default", dir: "desc" });
+    setCurrentPage(1);
+    setScannerViews([]);
+    setScannerActiveViewId("");
+    setScannerDefaultFilters({ ...DEFAULT_FILTERS });
+    setScannerPreferencesHint("");
+    setScannerPreferencesSupported(null);
+    if (persistLastTimerId !== null) globalThis.clearTimeout(persistLastTimerId);
+    persistLastTimerId = null;
   }
 
-  function schedulePersistLastToServer(activeViewIdOverride) {
-    if (!key().trim() || scannerPreferencesSupported() === false) return;
-    if (persistLastTimerId !== null) {
-      globalThis.clearTimeout(persistLastTimerId);
-    }
+  function schedulePersistLastToServer() {
+    if (!connected() || scannerPreferencesSupported() === false) return;
+    if (persistLastTimerId !== null) globalThis.clearTimeout(persistLastTimerId);
     persistLastTimerId = globalThis.setTimeout(() => {
       persistLastTimerId = null;
-      void persistLastToServer(activeViewIdOverride);
+      void persistLastToServer();
     }, 800);
   }
 
-  async function persistLastToServer(activeViewIdOverride = undefined) {
-    const activeKey = key().trim();
-    if (!activeKey) return false;
-    const viewId = activeViewIdOverride !== undefined ? activeViewIdOverride : scannerActiveViewId() || null;
+  async function persistLastToServer() {
+    const signal = sessionSignal();
     try {
-      await apiRequest(activeKey, "/scanner/preferences/last", {
+      await apiRequest(key().trim(), "/scanner/preferences/last", {
         method: "PUT",
+        signal,
         body: JSON.stringify({
           filters: uiFiltersToApi(scannerFilters()),
-          active_view_id: viewId,
+          active_view_id: scannerActiveViewId() || "",
         }),
       });
-      return true;
-    } catch {
-      return false;
+    } catch (error) {
+      if (!signal.aborted && error.status !== 404) {
+        setScannerPreferencesHint(`Could not save filters: ${error.message}`);
+      }
     }
   }
 
@@ -156,7 +125,7 @@ export function createScannerSlice(deps) {
     if (prefs.views) {
       setScannerViews(Array.isArray(prefs.views) ? prefs.views : []);
     }
-    if (prefs.active_view_id !== undefined) {
+    if (applyLast && prefs.active_view_id !== undefined) {
       setScannerActiveViewId(prefs.active_view_id ? String(prefs.active_view_id) : "");
     }
   }
@@ -164,13 +133,21 @@ export function createScannerSlice(deps) {
   async function loadScannerPreferences() {
     const activeKey = key().trim();
     if (!activeKey) return false;
+    const signal = sessionSignal();
+    const initialFilters = scannerFilters();
     try {
-      const prefs = await apiRequest(activeKey, "/scanner/preferences");
-      applyPreferencesSnapshot(prefs);
-      setScannerPreferencesSupported(true);
+      const prefs = await apiRequest(activeKey, "/scanner/preferences", { signal });
+      if (signal.aborted) return false;
       setScannerPreferencesHint("");
+      const applyLast = initialFilters === scannerFilters() && (!poll.params() || analysisType() === "scanner");
+      applyPreferencesSnapshot(prefs, { applyLast });
+      setScannerPreferencesSupported(true);
+      if (applyLast && poll.params() && Object.keys(initialFilters).some((k) => initialFilters[k] !== scannerFilters()[k])) {
+        void fetchScannerSnapshot();
+      }
       return true;
     } catch (error) {
+      if (signal.aborted) return false;
       if (error?.status === 404) {
         setScannerPreferencesSupported(false);
         setScannerPreferencesHint("");
@@ -195,18 +172,18 @@ export function createScannerSlice(deps) {
     const { autoFetch = true, persistViewId = undefined } = options;
     const current = scannerFilters();
     const next = { ...current, ...patch };
+    if (!validPriceRange(next)) return false;
     if (persistViewId !== undefined) {
       setScannerActiveViewId(persistViewId ? String(persistViewId) : "");
     } else if (Object.keys(patch).length > 0) {
       setScannerActiveViewId("");
     }
     persistFilters(next);
-    if (persistViewId !== undefined) {
-      schedulePersistLastToServer(persistViewId || null);
-    }
-    if (autoFetch && analysisType() === "scanner" && key().trim()) {
+    if (autoFetch && analysisType() === "scanner" && connected()) {
+      setCurrentPage(1);
       void fetchScannerSnapshot();
     }
+    return true;
   }
 
   function selectScannerCategory(nextCategory) {
@@ -230,15 +207,20 @@ export function createScannerSlice(deps) {
       resetScannerFilters();
       return false;
     }
+    const signal = sessionSignal();
     try {
-      const prefs = await apiRequest(activeKey, "/scanner/preferences/reset", { method: "POST" });
+      const prefs = await apiRequest(activeKey, "/scanner/preferences/reset", { method: "POST", signal });
+      if (signal.aborted) return false;
       applyPreferencesSnapshot(prefs);
+      setCurrentPage(1);
       if (analysisType() === "scanner") {
         await fetchScannerSnapshot();
       }
+      if (signal.aborted) return false;
       setScannerPreferencesHint("Reset to default filters.");
       return true;
     } catch (error) {
+      if (signal.aborted) return false;
       setScannerPreferencesHint(`Reset failed: ${error.message}`);
       return false;
     }
@@ -248,18 +230,24 @@ export function createScannerSlice(deps) {
     const activeKey = key().trim();
     const clean = String(name || "").trim();
     if (!activeKey || !clean) return false;
+    const signal = sessionSignal();
+    const filters = scannerFilters();
     try {
       const res = await apiRequest(activeKey, "/scanner/views", {
         method: "POST",
+        signal,
         body: JSON.stringify({
           name: clean,
-          filters: uiFiltersToApi(scannerFilters()),
+          filters: uiFiltersToApi(filters),
         }),
       });
-      applyPreferencesSnapshot(res.preferences);
+      if (signal.aborted) return false;
+      applyPreferencesSnapshot(res.preferences, { applyLast: false });
+      if (filters === scannerFilters()) setScannerActiveViewId(res.view.id);
       setScannerPreferencesHint(`Saved view "${clean}".`);
       return true;
     } catch (error) {
+      if (signal.aborted) return false;
       setScannerPreferencesHint(`Save view failed: ${error.message}`);
       return false;
     }
@@ -268,14 +256,18 @@ export function createScannerSlice(deps) {
   async function deleteScannerView(viewId) {
     const activeKey = key().trim();
     if (!activeKey || !viewId) return false;
+    const signal = sessionSignal();
     try {
       const prefs = await apiRequest(activeKey, `/scanner/views/${encodeURIComponent(viewId)}`, {
-        method: "DELETE",
+        method: "DELETE", signal,
       });
-      applyPreferencesSnapshot(prefs);
+      if (signal.aborted) return false;
+      applyPreferencesSnapshot(prefs, { applyLast: false });
+      if (scannerActiveViewId() === viewId) setScannerActiveViewId("");
       setScannerPreferencesHint("View deleted.");
       return true;
     } catch (error) {
+      if (signal.aborted) return false;
       setScannerPreferencesHint(`Delete view failed: ${error.message}`);
       return false;
     }
@@ -291,183 +283,52 @@ export function createScannerSlice(deps) {
   async function saveCurrentFiltersAsDefaults() {
     const activeKey = key().trim();
     if (!activeKey) return false;
+    const signal = sessionSignal();
     try {
       const prefs = await apiRequest(activeKey, "/scanner/preferences/defaults", {
-        method: "PUT",
+        method: "PUT", signal,
         body: JSON.stringify(uiFiltersToApi(scannerFilters())),
       });
+      if (signal.aborted) return false;
       applyPreferencesSnapshot(prefs, { applyLast: false });
       setScannerPreferencesHint("Saved as default filters.");
       return true;
     } catch (error) {
+      if (signal.aborted) return false;
       setScannerPreferencesHint(`Save defaults failed: ${error.message}`);
       return false;
     }
   }
 
-  function scheduleNextScannerTick() {
-    clearScannerTimer();
-    if (!scannerLoopActive || analysisType() !== "scanner") return;
-    const sec = scannerIntervalSec();
-    if (sec <= 0) {
-      setScannerPausedReason("manual");
-      return;
-    }
-    if (typeof document !== "undefined" && document.hidden) {
-      setScannerPausedReason("tab-hidden");
-      return;
-    }
-    const latest = scannerData();
-    if (latest && !latest.market_open && !scannerRefreshError()) {
-      setScannerPausedReason("market-closed");
-      return;
-    }
-    setScannerPausedReason("");
-    scannerTimerId = globalThis.setTimeout(() => {
-      void fetchScannerSnapshot();
-    }, sec * 1000);
-  }
-
-  async function fetchScannerSnapshot() {
-    const activeKey = key().trim();
-    if (!activeKey) {
-      setRunHint("Connect in Settings to scan live NSE movers.");
-      setRunHintTone("bad");
-      return false;
-    }
-
-    clearScannerTimer();
-    abortScannerRequest();
-    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-    scannerAbortController = controller;
-    const reqSeq = ++scannerRequestSeq;
-
-    const f = scannerFilters();
-    const minPrice = parseOptionalNonNeg(f.minPrice) ?? 0;
-    const maxPrice = parseOptionalPositive(f.maxPrice);
-    if (maxPrice !== null && maxPrice < minPrice) {
+  function validPriceRange(filters) {
+    const { min_price, max_price } = uiFiltersToApi(filters);
+    if (max_price !== null && max_price < min_price) {
       setRunHint("Max price must be greater than or equal to Min price.");
       setRunHintTone("bad");
       return false;
     }
+    return true;
+  }
 
-    setRunHint("");
-    setJobError("");
-    setIsRunning(true);
-    setRunStatus(scannerData() ? "scanning" : "loading movers");
-    setRunStatusTone("run");
-
-    const startedAt = Date.now();
-    try {
-      const report = await apiRequest(activeKey, "/scanner", {
-        method: "POST",
-        signal: controller?.signal,
-        body: JSON.stringify({
-          category: f.category,
-          universe: f.universe,
-          min_price: minPrice,
-          max_price: maxPrice,
-          min_chg_pct: parseOptionalPositive(f.minChgPct),
-          max_chg_pct: parseOptionalPositive(f.maxChgPct),
-          min_1m_rs: parseOptionalNonNeg(f.min1mRs) ?? 0,
-          lookback_min: f.lookbackMin ?? 1,
-          bar_min: f.barMin ?? 1,
-          measure: f.measure ?? "net",
-          direction: f.direction ?? "both",
-          only_actionable: Boolean(f.onlyActionable),
-          limit: f.limit || 60,
-          page_size: f.pageSize || 10,
-        }),
-      });
-      if (reqSeq !== scannerRequestSeq || analysisType() !== "scanner") {
-        return false;
-      }
-      setScannerData(report);
-      setScannerRefreshError("");
-      setLastScannerSuccessAt(
-        new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }),
-      );
-      const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(1);
-      setRunStatus(report.market_open ? `Live scan (${elapsedSec}s)` : `Session movers (${elapsedSec}s)`);
-      setRunStatusTone("up");
-      scannerLoopActive = true;
-      scheduleNextScannerTick();
-      return true;
-    } catch (error) {
-      if (error?.name === "AbortError" || reqSeq !== scannerRequestSeq) {
-        return false;
-      }
-      const msg = error?.message || "Network error";
-      setScannerRefreshError(msg);
-      setRunStatus("scan error");
-      setRunStatusTone("down");
-      setRunHint(`Market scan failed: ${msg}`);
+  async function fetchScannerSnapshot() {
+    if (!connected()) {
+      setRunHint("Connect in Settings to scan live NSE movers.");
       setRunHintTone("bad");
-      if (scannerLoopActive && analysisType() === "scanner") {
-        scheduleNextScannerTick();
-      }
       return false;
-    } finally {
-      if (reqSeq === scannerRequestSeq) {
-        scannerAbortController = null;
-        setIsRunning(false);
-      }
     }
-  }
-
-  function startScannerLoop() {
-    scannerLoopActive = true;
-    return fetchScannerSnapshot();
-  }
-
-  function refreshScannerNow() {
-    if (analysisType() !== "scanner") setAnalysisType("scanner");
-    scannerLoopActive = true;
-    return fetchScannerSnapshot();
-  }
-
-  function setScannerIntervalSec(nextSec) {
-    const clean = Number.isFinite(nextSec) && nextSec >= 0 ? nextSec : DEFAULT_SCANNER_INTERVAL_SEC;
-    setScannerIntervalSecSignal(clean);
-    if (scannerLoopActive && analysisType() === "scanner") {
-      if (clean > 0 && scannerPausedReason() === "manual") {
-        void fetchScannerSnapshot();
-      } else {
-        scheduleNextScannerTick();
-      }
-    }
-  }
-
-  function handleVisibilityChange() {
-    if (typeof document === "undefined") return;
-    if (document.hidden) {
-      if (scannerTimerId !== null) {
-        clearScannerTimer();
-        setScannerPausedReason("tab-hidden");
-      }
-    } else if (scannerLoopActive && analysisType() === "scanner" && scannerIntervalSec() > 0) {
-      setScannerPausedReason("");
-      void fetchScannerSnapshot();
-    }
-  }
-
-  if (typeof document !== "undefined") {
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    if (!validPriceRange(scannerFilters())) return false;
+    setRunHint("");
+    return poll.refresh(uiFiltersToApi(scannerFilters()));
   }
 
   function disposeScanner() {
-    stopScannerLoop();
-    if (persistLastTimerId !== null) {
-      globalThis.clearTimeout(persistLastTimerId);
-      persistLastTimerId = null;
-    }
-    if (typeof document !== "undefined") {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    }
+    resetScannerData();
+    poll.dispose();
   }
 
   return {
-    scannerData,
+    sortState, setSortState, currentPage, setCurrentPage,
+    scannerData: poll.report,
     scannerFilters,
     scannerViews,
     scannerActiveViewId,
@@ -483,14 +344,16 @@ export function createScannerSlice(deps) {
     deleteScannerView,
     applyScannerView,
     saveCurrentFiltersAsDefaults,
-    scannerIntervalSec,
-    setScannerIntervalSec,
-    scannerPausedReason,
-    scannerRefreshError,
-    lastScannerSuccessAt,
-    startScannerLoop,
-    refreshScannerNow,
-    stopScannerLoop,
+    scannerIntervalSec: poll.interval,
+    setScannerIntervalSec: poll.setInterval,
+    scannerPausedReason: poll.paused,
+    scannerRefreshError: poll.error,
+    lastScannerSuccessAt: poll.lastSuccess,
+    running: poll.running,
+    resume: () => poll.params() ? poll.resume() : fetchScannerSnapshot(),
+    startScannerLoop: fetchScannerSnapshot,
+    refreshScannerNow: fetchScannerSnapshot,
+    stopScannerLoop: poll.leave,
     resetScannerData,
     disposeScanner,
   };

@@ -1,57 +1,52 @@
-import { For, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 import { formatBarTimestamp } from "../utils/format";
 
 export default function AnalysisPanel(props) {
   const state = props.state;
+  const [draft, setDraft] = createSignal(state.symbol());
   const isScanner = () => state.analysisType() === "scanner";
-  const isLiveMode = () => state.analysisType() === "monitor" || isScanner();
+  const isMonitor = () => state.analysisType() === "monitor";
+  const selected = () => draft().trim().toUpperCase();
+  const meta = () => state.stockCatalog()[selected()];
+  const contextNote = () => {
+    if (isScanner() || state.isRunning()) return "";
+    const report = isMonitor() ? state.monitor.monitorData() : state.primaryReport();
+    if (!report?.symbol || report.kind === "refresh" || report.symbol === selected()) return "";
+    const label = {
+      intraday: "Intraday", predict: "Next session", nextbar: "Next bar", pattern: "Weekday pattern",
+    }[report.kind];
+    const selection = selected() ? `${selected()} is selected` : "No symbol is selected";
+    if (isMonitor()) return `Monitoring ${report.symbol}; ${selection}. Submit to change the monitor.`;
+    return `Showing ${label} report for ${report.symbol}; ${selection}. Run ${label} to update it.`;
+  };
+  createEffect(() => {
+    state.analysisType();
+    setDraft(state.symbol());
+  });
 
-  function pickSymbol(target) {
-    state.setSymbol(target);
-    if (state.analysisType() === "monitor" && state.connected()) {
-      void state.runAnalysis();
+  function run(event, ticker = selected()) {
+    event?.preventDefault();
+    if (!isScanner()) {
+      setDraft(ticker);
+      state.setSymbol(ticker);
     }
+    void state.runAnalysis();
   }
 
   function primaryButtonLabel() {
-    if (isScanner()) {
-      return state.isRunning() ? "Scanning..." : "Scan movers";
-    }
-    if (state.analysisType() === "monitor") {
-      return state.isRunning() ? "Updating..." : "Start monitor";
+    if (isScanner()) return state.isRunning() ? "Scanning..." : "Scan now";
+    if (isMonitor()) {
+      if (state.isRunning()) return "Updating...";
+      return state.monitor.activeSymbol() === selected() ? "Refresh monitor" : "Start monitor";
     }
     return state.isRunning() ? "Running..." : "Run analysis";
   }
 
   return (
-    <section class="analysis-panel">
-      <div class="section-heading">
-        <h2>{isScanner() ? "Market movers scanner" : "Run analysis"}</h2>
-        <div class="symbol-meta">
-          <Show when={!isScanner() && state.selectedStockMeta()?.last_bar}>
-            <span class="bar-freshness">
-              CSV bar: {formatBarTimestamp(state.selectedStockMeta().last_bar)}
-            </span>
-          </Show>
-          <Show when={isScanner() && state.scanner.scannerData()?.total_candidates}>
-            <span class="bar-freshness">
-              NSE matched: {state.scanner.scannerData().total_candidates}
-            </span>
-          </Show>
-          <span class="symbol-count">{state.symbols().length} in watchlist</span>
-        </div>
-      </div>
-
-      <form class="analysis-controls" onSubmit={state.runAnalysis}>
+    <section class="analysis-panel" aria-label="Analysis controls">
+      <form class="analysis-controls" onSubmit={run}>
         <div class="field">
-          <label for="symbolOrUniverse">
-            <Show
-              when={isScanner()}
-              fallback={<><span>Symbol </span><span class="kbd-hint" aria-hidden="true">/</span></>}
-            >
-              Where to scan
-            </Show>
-          </label>
+          <label class="sr-only" for="symbolOrUniverse">{isScanner() ? "Where to scan" : "Symbol"}</label>
           <Show
             when={isScanner()}
             fallback={
@@ -59,9 +54,12 @@ export default function AnalysisPanel(props) {
                 <input
                   id="symbolOrUniverse"
                   ref={(el) => props.onSymbolInputReady?.(el)}
+                  type="search"
                   list="symbolList"
-                  value={state.symbol()}
-                  onInput={(event) => state.setSymbol(event.currentTarget.value.toUpperCase())}
+                  value={draft()}
+                  aria-describedby="run-hint"
+                  aria-keyshortcuts="/"
+                  onInput={(event) => setDraft(event.currentTarget.value.toUpperCase())}
                   placeholder="RELIANCE or NIFTY 50"
                   autocomplete="off"
                 />
@@ -78,60 +76,42 @@ export default function AnalysisPanel(props) {
                 state.scanner.updateScannerFilters({ universe: event.currentTarget.value })
               }
             >
-              <option value="nse_all">All NSE live equities (auto-discover movers)</option>
-              <option value="watchlist">Saved CSV watchlist ({state.symbols().length} stocks)</option>
+              <option value="nse_all">All NSE equities</option>
+              <option value="watchlist">Watchlist ({state.symbols().length} stocks)</option>
             </select>
           </Show>
+          <Show when={!isScanner()}><kbd aria-hidden="true">/</kbd></Show>
         </div>
-        <div class="field narrow">
-          <label for="type">Mode</label>
-          <select
-            id="type"
-            value={state.analysisType()}
-            onChange={(event) => state.setAnalysisType(event.currentTarget.value)}
-          >
-            <option value="scanner">Market movers</option>
-            <option value="intraday">Intraday call</option>
-            <option value="monitor">Live monitor</option>
-            <option value="predict">Next session</option>
-            <option value="nextbar">Next bar (beta)</option>
-          </select>
-        </div>
-        <button
-          class="button primary-button run-button"
-          type="submit"
-          disabled={!state.connected() || (state.isRunning() && !isLiveMode())}
-        >
+        <button class="button primary-button run-button" type="submit" disabled={!state.connected() || state.isRunning()}>
           {primaryButtonLabel()}
         </button>
-      </form>
-
-      <Show when={!isScanner() && state.quickSymbols().length}>
-        <div class="quick-symbols" role="group" aria-label="Quick symbols">
-          <For each={state.quickSymbols()}>
-            {(item) => {
-              const isSelected = () => state.symbol().trim().toUpperCase() === item;
-              return (
-                <button
-                  type="button"
-                  class={`symbol-chip ${isSelected() ? "active" : ""}`}
-                  aria-pressed={isSelected()}
-                  onClick={() => pickSymbol(item)}
-                >
-                  {item}
-                </button>
-              );
-            }}
-          </For>
-        </div>
-      </Show>
-
-      <div class="analysis-status-row">
-        <div class={`hint ${state.runHintTone()}`} aria-live="polite">{state.runHint()}</div>
-        <Show when={state.runStatus()}>
-          <span class={`badge ${state.runStatusTone()}`}>{state.runStatus()}</span>
+        <Show when={!isScanner()}>
+          <div class="recent" role="group" aria-label="Recent symbols">
+            <For each={state.quickSymbols().filter((item) => item !== state.symbol()).slice(0, 4)}>
+              {(item) => (
+                <button class="text-button" type="button" disabled={state.isRunning() && !isMonitor()}
+                  aria-label={`${isMonitor() ? "Monitor" : "Analyze"} ${item}`}
+                  onClick={() => run(null, item)}>{item}</button>
+              )}
+            </For>
+          </div>
+          <Show when={meta()?.last_bar}>
+            <span class="freshness muted">Saved bars to {formatBarTimestamp(meta().last_bar)}</span>
+          </Show>
+          <Show when={state.symbols().includes(selected())}>
+            <button class="text-button sync" type="button" aria-label={`Sync ${selected()}`}
+              disabled={state.isRefreshing() || !state.connected()}
+              onClick={() => state.refreshMarketData(selected())}>Sync</button>
+          </Show>
         </Show>
-      </div>
+        <button class="button secondary-button watchlist-trigger" aria-haspopup="dialog" type="button" onClick={props.onWatchlist}>Watchlist</button>
+      </form>
+      <div id="run-hint" class={`hint ${state.runHintTone()}`} role="status">{state.runHint()}</div>
+      <Show when={state.syncNotice()}>
+        {(notice) => <div class={`hint ${notice().tone}`} role="status">{notice().text}</div>}
+      </Show>
+      <Show when={contextNote()}><p class="report-context-note" role="status">{contextNote()}</p></Show>
+      <span class="sr-only" role="status">{state.runStatus()}</span>
     </section>
   );
 }

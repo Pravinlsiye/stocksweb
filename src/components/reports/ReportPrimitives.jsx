@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { isNum, num, pct } from "../../utils/format.js";
 
 export function Pane(props) {
@@ -182,55 +182,68 @@ export function PathChart(props) {
 }
 
 export function PriceLadder(props) {
-  const call = () => props.call || {};
-  const points = () => {
-    const c = call();
-    if (!isNum(c.stop_loss) || !isNum(c.entry_low) || !isNum(c.entry_high)) return [];
-    const list = [
-      { label: "SL", price: c.stop_loss, kind: "sl" },
-      { label: "Entry", price: (c.entry_low + c.entry_high) / 2, kind: "entry" },
-    ];
-    if (isNum(props.ltp)) {
-      list.push({ label: "LTP", price: props.ltp, kind: "ltp" });
-    }
-    (c.targets || []).forEach((t, idx) => {
-      if (isNum(t.price)) list.push({ label: `T${idx + 1}`, price: t.price, kind: "tp" });
+  const levels = createMemo(() => [
+    { kind: "entry", label: props.entryLabel || "Entry", price: props.entry, note: props.entryNote },
+    { kind: "sl", label: "SL", price: props.stop, note: props.stopNote },
+    ...props.targets.map((target, index) => ({
+      kind: "tp", label: `T${index + 1}`, price: target?.price, note: target?.note,
+    })),
+    { kind: "ltp", label: "Last", price: props.ltp, note: props.lastNote },
+  ].filter((point) => isNum(point.price) && point.price > 0));
+
+  const scale = createMemo(() => {
+    const prices = levels().map((point) => point.price);
+    const min = Math.min(...prices);
+    const span = Math.max(...prices) - min;
+    const position = (price) => span ? ((price - min) / span) * 100 : 50;
+    const entry = levels().find((p) => p.kind === "entry");
+    let previous = entry?.price;
+    return levels().map((point) => {
+      const start = point.kind === "sl" ? entry?.price : point.kind === "tp" ? previous : null;
+      if (point.kind === "tp" && entry) previous = point.price;
+      const x = position(point.price);
+      const from = isNum(start) ? position(start) : x;
+      return { ...point, x, left: Math.min(x, from), width: Math.abs(x - from) };
     });
-    return list.sort((a, b) => a.price - b.price);
-  };
+  });
 
   return (
-    <Show when={points().length >= 3}>
-      {() => {
-        const ordered = points();
-        const minP = ordered[0].price;
-        const maxP = ordered[ordered.length - 1].price;
-        const span = maxP - minP || 1;
-        return (
-          <div class="price-ladder" aria-label="Trade price levels">
-            <div class="price-ladder-track">
-              <For each={ordered}>
-                {(pt) => (
-                  <span
-                    class={`ladder-dot ${pt.kind}`}
-                    style={{ left: `${((pt.price - minP) / span) * 100}%` }}
-                    title={`${pt.label}: ${num(pt.price)}`}
-                  />
-                )}
-              </For>
-            </div>
-            <div class="price-ladder-labels">
-              <For each={ordered}>
-                {(pt) => (
-                  <span class={`ladder-tag ${pt.kind}`}>
-                    <b>{pt.label}</b> {num(pt.price)}
-                  </span>
-                )}
-              </For>
-            </div>
-          </div>
-        );
-      }}
+    <Show when={levels().length > 1}>
+      <div class="price-ladder" role="group" aria-label={props.label}>
+        <dl class="price-ladder-labels">
+          <For each={levels()}>
+            {(point) => (
+              <div class={`ladder-tag ${point.kind}`}>
+                <dt>{point.label}</dt>
+                <dd>{num(point.price)}</dd>
+                <Show when={point.note}><dd class="level-note">{point.note}</dd></Show>
+              </div>
+            )}
+          </For>
+        </dl>
+        <div class="price-ladder-track" aria-hidden="true">
+          <For each={scale()}>
+            {(point) => (
+              <>
+                <Show when={point.width > 0}>
+                  <span class={`ladder-segment ${point.kind}`} data-level={point.label}
+                    style={{ left: `${point.left}%`, width: `${point.width}%` }} />
+                </Show>
+                <span class={`ladder-dot ${point.kind}`} data-level={point.label}
+                  style={{ left: `${point.x}%` }} title={`${point.label}: ${num(point.price)}`} />
+              </>
+            )}
+          </For>
+        </div>
+        <div class="ladder-key muted" aria-hidden="true">
+          <span>Lower price</span>
+          <span>
+            {levels().some((p) => p.kind === "entry") ? `Reference: ${props.entryLabel || "Entry"}` : "Price levels"}
+            {levels().some((p) => p.kind === "ltp") ? " · Last price marked below" : ""}
+          </span>
+          <span>Higher price</span>
+        </div>
+      </div>
     </Show>
   );
 }

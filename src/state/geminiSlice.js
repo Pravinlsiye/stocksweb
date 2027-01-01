@@ -26,7 +26,7 @@ import {
 
 export function createGeminiSlice(deps) {
   const {
-    symbol,
+    primaryReport,
     analysisType,
     jobResults,
     monitorData,
@@ -104,11 +104,21 @@ export function createGeminiSlice(deps) {
     return chats().find((chat) => chat.id === activeChatId()) || null;
   }
 
+  function contextSymbol() {
+    if (analysisType() === "monitor") return monitorData()?.symbol || "";
+    if (analysisType() === "scanner" || primaryReport()?.kind === "refresh") return "";
+    return primaryReport()?.symbol || "";
+  }
+
+  function contextType() {
+    return primaryReport()?.kind || analysisType();
+  }
+
   function newChat() {
     const now = new Date().toISOString();
     const chat = {
       id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`,
-      title: symbol() ? `${symbol()} review` : "New chat",
+      title: contextSymbol() ? `${contextSymbol()} review` : "New chat",
       createdAt: now,
       updatedAt: now,
       messages: [],
@@ -150,6 +160,11 @@ export function createGeminiSlice(deps) {
             symbol: monitorData().symbol,
             analysis_type: "monitor",
             monitor: {
+              generated_at: monitorData().generated_at,
+              feed_status: monitorData().feed_status,
+              lag_seconds: monitorData().lag_seconds,
+              data_source: monitorData().data_source,
+              degraded_reasons: monitorData().degraded_reasons,
               session_date: monitorData().session_date,
               last_bar_time: monitorData().last_bar_time,
               granularity: monitorData().granularity,
@@ -171,13 +186,23 @@ export function createGeminiSlice(deps) {
               movers: (scannerData().items || []).slice(0, 12),
             }
           : {
-              symbol: symbol(),
-              analysis_type: analysisType(),
+              symbol: contextSymbol(),
+              analysis_type: contextType(),
               results: jobResults(),
             };
+    let json = JSON.stringify(payload, null, 2);
+    if (json.length > 16000 && payload.results && primaryReport()) {
+      const { pattern, candles, path, ...decision } = primaryReport();
+      json = JSON.stringify({
+        symbol: payload.symbol,
+        analysis_type: payload.analysis_type,
+        report: decision,
+        omitted: "Secondary scripts, historical paths and candles",
+      }, null, 2);
+    }
     return [
       "Stock-analysis response:",
-      JSON.stringify(payload, null, 2).slice(0, 16000),
+      json,
       "",
       "Prompt instructions:",
       suffixOverride || promptSuffix(),
@@ -272,7 +297,7 @@ export function createGeminiSlice(deps) {
     }
   }
 
-  async function runGeminiPrompt(prompt, history = []) {
+  async function runGeminiPrompt(prompt, history = [], newsSymbol = "") {
     const normalizedKey = geminiKey().trim();
     if (!hasActiveOutput()) {
       setGeminiStatus("Run a stock analysis or live monitor before asking Gemini.");
@@ -302,6 +327,17 @@ export function createGeminiSlice(deps) {
     setGeminiStatus(`Generating with ${activeModel}...`);
     setGeminiStatusTone("");
     try {
+      if (newsSymbol) {
+        try {
+          const news = await fetchNews(newsSymbol);
+          prompt = `${prompt}\n\n${buildNewsPromptBlock(news)}`;
+        } catch (error) {
+          if (error.name === "AbortError") return false;
+          setGeminiStatus(`News lookup failed: ${error.message}`);
+          setGeminiStatusTone("bad");
+          return false;
+        }
+      }
       let response;
       try {
         response = await generateGeminiContent(
@@ -393,6 +429,7 @@ export function createGeminiSlice(deps) {
   }
 
   async function sendChatMessage() {
+    if (geminiGenerating()) return false;
     const message = chatInput().trim();
     if (!message) {
       setGeminiStatus("Enter a message.");
@@ -411,12 +448,16 @@ export function createGeminiSlice(deps) {
       chat = activeChat();
     }
 
-    const snapshotsBeforeSend = chats();
-    const hasAssistantReply = chat.messages.some((item) => item.role === "assistant");
+    const context = `${contextType()}:${contextSymbol()}`;
+    const history = chat.messages.filter((item) => (item.context || chat.context) === context);
+    const hasAssistantReply = history.some((item) => item.role === "assistant");
+    const newsSymbol = hasAssistantReply ? "" : contextSymbol();
+    const prompt = `${buildStockPrompt()}\n\nUser question:\n${message}`;
     const now = new Date().toISOString();
     const userMessage = {
       id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`,
       role: "user",
+      context,
       text: message,
       createdAt: now,
     };
@@ -424,6 +465,7 @@ export function createGeminiSlice(deps) {
       item.id === chat.id
         ? {
             ...item,
+            context,
             title: item.messages.length === 0 ? message.slice(0, 48) : item.title,
             updatedAt: now,
             messages: [...item.messages, userMessage],
@@ -432,34 +474,17 @@ export function createGeminiSlice(deps) {
     );
     persistChats(withUser);
 
-    const history = chat.messages.map((item) => ({
-      role: item.role,
-      text: item.text,
-    }));
-    let newsSection = "";
-    if (!hasAssistantReply && symbol()?.trim()) {
-      try {
-        newsSection = `${buildNewsPromptBlock(await fetchNews(symbol().trim().toUpperCase()))}\n\n`;
-      } catch (error) {
-        persistChats(snapshotsBeforeSend);
-        setGeminiStatus(`News lookup failed: ${error.message}`);
-        setGeminiStatusTone("bad");
-        return false;
-      }
-    }
-    const prompt = !hasAssistantReply
-      ? `${buildStockPrompt()}\n\n${newsSection}User question:\n${message}`
-      : message;
-
-    const result = await runGeminiPrompt(prompt, history);
+    const result = await runGeminiPrompt(prompt, history, newsSymbol);
     if (!result) {
-      persistChats(snapshotsBeforeSend);
+      deleteMessage(chat.id, userMessage.id);
+      if (activeChatId() === chat.id && !chatInput()) setChatInput(message);
       return false;
     }
 
     const assistantMessage = {
       id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`,
       role: "assistant",
+      context,
       text: result.answer,
       sources: result.sources,
       usage: result.usage,
@@ -475,7 +500,7 @@ export function createGeminiSlice(deps) {
         : item,
     );
     persistChats(withAssistant);
-    setChatInput("");
+    if (activeChatId() === chat.id && chatInput().trim() === message) setChatInput("");
     return true;
   }
 
@@ -509,6 +534,8 @@ export function createGeminiSlice(deps) {
     newChat,
     deleteChat,
     deleteMessage,
+    contextSymbol,
+    contextType,
     buildStockPrompt,
     loadGeminiModels,
     runGeminiPrompt,
